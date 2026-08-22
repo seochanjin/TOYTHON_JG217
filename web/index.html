@@ -20,22 +20,18 @@
         <section class="stage" aria-label="장면">
           <div class="stageFrame">
             <span class="chapter" id="chapter">TURN 0</span>
-            <p id="sceneText"></p>
-            <div class="resultLine" id="resultLine"></div>
+            <div class="resultBlock" id="resultBlock">
+              <span>이전 결과</span>
+              <p id="resultLine"></p>
+            </div>
+            <div class="eventBlock">
+              <span>다음 이벤트</span>
+              <p id="sceneText"></p>
+            </div>
           </div>
         </section>
 
-        <aside class="sidePanel" aria-label="상태">
-          <section class="status" aria-label="상태">
-            <div class="turn">
-              <span>TURN</span>
-              <strong id="turn">0</strong>
-            </div>
-          </section>
-
-          <section class="summary" id="summary" aria-label="최종 통계"></section>
-          <section class="log" id="log" aria-label="기록"></section>
-        </aside>
+        <section class="summary" id="summary" aria-label="최종 통계"></section>
       </div>
 
       <section class="controls" id="controls" aria-label="판정 입력"></section>

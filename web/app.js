@@ -1,9 +1,7 @@
-const turnEl = document.querySelector("#turn");
 const chapterEl = document.querySelector("#chapter");
 const sceneTextEl = document.querySelector("#sceneText");
 const resultLineEl = document.querySelector("#resultLine");
 const controlsEl = document.querySelector("#controls");
-const logEl = document.querySelector("#log");
 const summaryEl = document.querySelector("#summary");
 const resetButton = document.querySelector("#resetButton");
 
@@ -51,7 +49,6 @@ function render(payload) {
   lastTurn = state.turn;
   lastScene = state.scene;
 
-  turnEl.textContent = state.turn;
   chapterEl.textContent = `TURN ${state.turn}`;
   if (shouldAnimate) {
     typeScene(state.scene);
@@ -60,7 +57,7 @@ function render(payload) {
   }
 
   const result = state.log[0] || "";
-  resultLineEl.textContent = state.turn > 0 ? result : "텍스트를 읽고 이 사건의 성격을 판정한다.";
+  resultLineEl.textContent = state.turn > 0 ? result : "아직 이전 선택이 없다. 첫 사건의 성격을 판정한다.";
 
   controlsEl.replaceChildren();
   choices.forEach((choice, index) => {
@@ -73,13 +70,6 @@ function render(payload) {
   });
 
   renderSummary(state, choices);
-
-  logEl.replaceChildren();
-  state.log.forEach((line) => {
-    const p = document.createElement("p");
-    p.textContent = line;
-    logEl.append(p);
-  });
 }
 
 function renderSummary(state, choices) {
