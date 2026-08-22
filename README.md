@@ -1,33 +1,26 @@
 # TOYTHON_JG217
 
-`긍정 / 부정 / 관찰 / 직감` 네 가지 선택으로 체력이 0이 될 때까지 진행하는
-고대 판타지 미로 API 스토리 서바이벌 게임입니다. 보드 없이 웹 버튼만으로 개발할 수 있습니다.
+평범하게 잠들었다가 정체불명의 판타지 미궁에서 깨어난 플레이어가
+`긍정 / 부정 / 관찰 / 직감` 네 가지 선택으로 체력이 0이 될 때까지 버티는 규칙 기반
+스토리 서바이벌 게임입니다. 플레이어에게 미궁의 사전 지식은 없으며, `미궁 기록창`과 직접 확인한
+단서만으로 진행합니다. 보드 없이 웹 버튼만으로도 개발하고 플레이할 수 있습니다.
+네 범주의 순서는 유지되지만, 버튼에는 매 장면에서 실제로 수행할 구체 행동이 표시됩니다.
+
+스토리 진행은 외부 AI API가 아니라 로컬 이벤트 카탈로그, 아이템·플래그 조건, 4턴 사건
+디렉터와 시드 난수로 결정됩니다. API 키와 네트워크 연결이 필요하지 않습니다.
 
 ```bash
 npm run dev
 # http://localhost:3000
 ```
 
-현재 기본 설정은 OpenAI Responses API의 `gpt-5.6-luna` Standard 모드입니다.
-Luna는 그대로 유지하고 `reasoning=low`, `verbosity=low`로 지연 시간을 줄였습니다.
-프로젝트 루트의 `.env`에서 아래 빈 값에 발급받은 키만 입력하세요.
+현재 수직 검증본에는 다음 내용이 구현되어 있습니다.
 
-```bash
-OPENAI_API_KEY=발급받은_키
-npm run dev
-```
-
-키가 없는 로컬 생성기로 개발하려면 `.env`의 `STORY_API_URL`을 비우거나 `.env`를 잠시
-다른 이름으로 바꿉니다. `.env`는 Git에서 제외되어 있습니다.
-
-지원하는 API 연결 방식:
-
-- `openai-responses`: OpenAI Responses API와 엄격한 구조화 출력(기본값)
-- `direct`: 프로젝트의 스토리 JSON 계약을 직접 구현한 API
-- `openai-compatible`: Chat Completions 호환 API
-
-Standard/Fast 전환은 `.env`의 `STORY_API_SERVICE_TIER`를 각각 `default`/`fast`로
-변경하고 서버를 재시작하면 됩니다.
+- 수문장·붉은 망토단·미궁 변이의 4턴 사건 세 묶음, 총 12개 장면
+- 장면마다 긍정·부정·관찰·직감 행동과 선택별 결과 2개, 총 96개 결과
+- 같은 사건과 선택의 결과 덱 순환 및 최근 결과 반복 방지
+- 메아리 수정·지도·룬 출입패·마력 결정의 후속 조건 분기
+- 게임 시드 기반 재현과 API 없는 30턴 자동 시뮬레이션
 
 검사:
 
@@ -36,4 +29,5 @@ npm run check
 npm test
 ```
 
-상세한 게임 규칙, API 계약과 작업 체크리스트는 [`CLAUDE.md`](./CLAUDE.md)를 참고하세요.
+상세한 게임 규칙, 이벤트 계약과 작업 체크리스트는 [`CLAUDE.md`](./CLAUDE.md)를 참고하세요.
+전환 판단과 확장 계획은 [`docs/RULE_BASED_STORY_ENGINE_FEASIBILITY.md`](./docs/RULE_BASED_STORY_ENGINE_FEASIBILITY.md)에 있습니다.

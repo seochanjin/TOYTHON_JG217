@@ -1,6 +1,6 @@
 const crypto = require("crypto");
-const { choices, openingStory } = require("./constants");
-const { validateOutcome } = require("./story-service");
+const { openingChoices, openingStory } = require("./constants");
+const { validateOutcome } = require("./outcome");
 
 function createGameEngine(options) {
   if (!options || typeof options.storyGenerator?.generate !== "function") {
@@ -9,30 +9,36 @@ function createGameEngine(options) {
 
   const storyGenerator = options.storyGenerator;
   const maxGenerationAttempts = positiveInteger(options.maxGenerationAttempts, 3);
+  const duplicateHistoryLimit = options.duplicateHistoryLimit ??
+    (storyGenerator.kind === "rule" ? 0 : Number.POSITIVE_INFINITY);
   const onHealthChange = options.onHealthChange ?? (() => {});
-  let state = createInitialState();
+  const seedFactory = options.seedFactory ?? crypto.randomUUID;
+  let state = createInitialState(storyGenerator.getInitialEvent?.(), seedFactory());
 
   function getState() {
     return structuredClone(state);
   }
 
   function reset() {
-    state = createInitialState();
+    state = createInitialState(storyGenerator.getInitialEvent?.(), seedFactory());
     onHealthChange(state.health);
     return getState();
   }
 
   async function applyChoice(choiceId, source = "web") {
-    const choice = choices.find((item) => item.id === choiceId);
+    const choice = state.currentChoices.find((item) => item.id === choiceId);
     if (!choice) throw gameError("INVALID_CHOICE", `Unknown choice: ${choiceId}`, 400);
     if (state.gameOver) {
       throw gameError("GAME_OVER", "체력이 0입니다. 새 게임을 시작해 주세요.", 409);
     }
 
     const currentStory = state.scene;
-    const eventKey = createEventKey(currentStory);
+    const currentEventId = state.currentEventId;
+    const eventKey = currentEventId ?? createEventKey(currentStory);
     const previousResults = state.history
-      .filter((entry) => entry.eventKey === eventKey && entry.selectedChoice.id === choice.id)
+      .filter((entry) => {
+        return (entry.eventId ?? entry.eventKey) === eventKey && entry.selectedChoice.id === choice.id;
+      })
       .map((entry) => ({
         outcomeKey: entry.outcomeKey,
         result: entry.result,
@@ -43,14 +49,27 @@ function createGameEngine(options) {
     let outcome = null;
     let lastError = null;
     const rejectedResults = [...previousResults];
+    const normalizedDuplicateLimit = Math.max(0, Math.trunc(duplicateHistoryLimit));
+    const duplicateComparisonResults = Number.isFinite(duplicateHistoryLimit)
+      ? normalizedDuplicateLimit === 0
+        ? []
+        : previousResults.slice(-normalizedDuplicateLimit)
+      : previousResults;
 
     for (let attempt = 1; attempt <= maxGenerationAttempts; attempt += 1) {
       try {
         const candidate = validateOutcome(
           await storyGenerator.generate({
             currentStory,
-            selectedChoice: { id: choice.id, label: choice.label, meaning: choice.tone },
-            state: stateForStoryApi(state),
+            currentEventId,
+            currentChoices: state.currentChoices,
+            selectedChoice: {
+              id: choice.id,
+              label: choice.label,
+              meaning: choice.tone,
+              action: choice.action
+            },
+            state: stateForStoryGenerator(state),
             history: state.history,
             previousResults: rejectedResults,
             variationNonce: crypto.randomUUID(),
@@ -58,7 +77,7 @@ function createGameEngine(options) {
           })
         );
 
-        if (isDuplicateOutcome(candidate, previousResults)) {
+        if (isDuplicateOutcome(candidate, duplicateComparisonResults)) {
           rejectedResults.push(candidate);
           lastError = new Error(`Duplicate story outcome: ${candidate.outcomeKey}`);
           continue;
@@ -80,11 +99,12 @@ function createGameEngine(options) {
       throw gameError("STORY_GENERATION_FAILED", `스토리를 생성하지 못했습니다: ${reason}`, 502);
     }
 
-    applyOutcome({ choice, source, currentStory, eventKey, outcome });
+    applyOutcome({ choice, source, currentStory, currentEventId, eventKey, outcome });
     return getState();
   }
 
-  function applyOutcome({ choice, source, currentStory, eventKey, outcome }) {
+  function applyOutcome({ choice, source, currentStory, currentEventId, eventKey, outcome }) {
+    const availableChoices = state.currentChoices.map((item) => ({ ...item }));
     const healthBefore = state.health;
     const healthAfter = clamp(healthBefore + outcome.healthDelta, 0, state.maxHealth);
     const itemSet = new Set(state.items);
@@ -96,17 +116,20 @@ function createGameEngine(options) {
     state.items = [...itemSet];
     state.flags = { ...state.flags, ...outcome.setFlags };
     state.traits[choice.id] += 1;
-    state.lastChoice = { id: choice.id, label: choice.label, source };
+    state.lastChoice = { id: choice.id, label: choice.label, action: choice.action, source };
     state.lastResult = outcome.result;
 
     const historyEntry = {
       turn: state.turn,
+      eventId: currentEventId ?? eventKey,
       eventKey,
+      arcPhase: state.arcPhase,
       story: currentStory,
-      availableChoices: choices.map(({ id, label }) => ({ id, label })),
-      selectedChoice: { id: choice.id, label: choice.label },
+      availableChoices: availableChoices.map(({ id, label, action }) => ({ id, label, action })),
+      selectedChoice: { id: choice.id, label: choice.label, action: choice.action },
       result: outcome.result,
       nextStory: outcome.nextStory,
+      nextEventId: outcome.nextEventId ?? null,
       outcomeKey: outcome.outcomeKey,
       effects: {
         healthDelta: healthAfter - healthBefore,
@@ -122,7 +145,9 @@ function createGameEngine(options) {
     state.log = state.history
       .slice(-8)
       .reverse()
-      .map((entry) => `${entry.turn}턴 · ${entry.selectedChoice.label}: ${entry.result}`);
+      .map((entry) => {
+        return `${entry.turn}턴 · ${entry.selectedChoice.label} (${entry.selectedChoice.action}): ${entry.result}`;
+      });
 
     if (state.health <= 0) {
       state.gameOver = true;
@@ -130,6 +155,9 @@ function createGameEngine(options) {
       state.log = [`게임 종료 · ${state.turn}턴 생존`, ...state.log].slice(0, 8);
     } else {
       state.scene = outcome.nextStory;
+      state.currentChoices = outcome.nextChoices;
+      if (outcome.nextEventId) state.currentEventId = outcome.nextEventId;
+      if (outcome.nextArcPhase) state.arcPhase = outcome.nextArcPhase;
     }
 
     onHealthChange(state.health);
@@ -138,19 +166,26 @@ function createGameEngine(options) {
   return { applyChoice, getState, reset };
 }
 
-function createInitialState() {
+function createInitialState(initialEvent, seed) {
+  const initialChoices = Array.isArray(initialEvent?.choices)
+    ? initialEvent.choices.map((choice) => ({ ...choice }))
+    : openingChoices.map((choice) => ({ ...choice }));
   return {
     turn: 0,
     health: 4,
     maxHealth: 4,
     gameOver: false,
-    scene: openingStory,
+    scene: initialEvent?.scene ?? openingStory,
+    currentEventId: initialEvent?.id ?? null,
+    arcPhase: initialEvent?.phase ?? "setup",
+    seed: String(seed ?? "toython-rule-engine"),
+    currentChoices: initialChoices,
     lastChoice: null,
     lastResult: null,
     items: [],
     flags: {},
     history: [],
-    log: ["게임 시작 · 고대 판타지 미로에서 살아남아야 한다."],
+    log: ["게임 시작 · 눈을 뜬 정체불명의 판타지 미궁에서 살아남아야 한다."],
     traits: {
       positive: 0,
       negative: 0,
@@ -160,11 +195,14 @@ function createInitialState() {
   };
 }
 
-function stateForStoryApi(state) {
+function stateForStoryGenerator(state) {
   return {
     turn: state.turn,
     health: state.health,
     maxHealth: state.maxHealth,
+    currentEventId: state.currentEventId,
+    arcPhase: state.arcPhase,
+    seed: state.seed,
     items: [...state.items],
     flags: { ...state.flags },
     traits: { ...state.traits }
@@ -243,5 +281,6 @@ module.exports = {
   hasMaterialStateChange,
   isDuplicateOutcome,
   normalizeText,
-  stateForStoryApi
+  stateForStoryGenerator,
+  stateForStoryApi: stateForStoryGenerator
 };

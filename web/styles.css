@@ -230,6 +230,18 @@ body[data-tone="relic"] .stage::before {
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
 }
 
+.selectedActionLine {
+  margin: 0 0 12px;
+  color: var(--accent);
+  font-size: clamp(13px, 3vw, 16px);
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.selectedActionLine[hidden] {
+  display: none;
+}
+
 .resultLine {
   min-height: 4.2em;
   padding-bottom: 18px;

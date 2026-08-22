@@ -1,6 +1,7 @@
 const titleEl = document.querySelector("#title");
 const chapterEl = document.querySelector("#chapter");
 const sceneTextEl = document.querySelector("#sceneText");
+const selectedActionLineEl = document.querySelector("#selectedActionLine");
 const resultLineEl = document.querySelector("#resultLine");
 const controlsEl = document.querySelector("#controls");
 const summaryEl = document.querySelector("#summary");
@@ -94,6 +95,9 @@ function render(payload) {
   mbtiModeButton.classList.toggle("active", state.mode === "mbti");
   chapterEl.textContent = chapterText(state);
   document.body.dataset.tone = state.sceneTone || "neutral";
+  const selectedAction = state.mode === "survival" ? state.lastChoice?.action : "";
+  selectedActionLineEl.hidden = !selectedAction;
+  selectedActionLineEl.textContent = selectedAction ? `선택한 행동 · ${selectedAction}` : "";
 
   if (shouldAnimate) {
     sceneTextEl.textContent = "";
@@ -124,7 +128,13 @@ function renderControls(choices) {
     const button = document.createElement("button");
     button.className = "choice";
     button.type = "button";
-    button.innerHTML = `<em>${index + 1}</em><strong>${choice.label}</strong><span>${choice.tone}</span>`;
+    const number = document.createElement("em");
+    const label = document.createElement("strong");
+    const action = document.createElement("span");
+    number.textContent = index + 1;
+    label.textContent = choice.label;
+    action.textContent = choice.action || choice.tone || "";
+    button.append(number, label, action);
     button.addEventListener("click", () => sendChoice(choice.id));
     controlsEl.append(button);
   });
