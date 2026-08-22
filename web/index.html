@@ -28,10 +28,20 @@
         <p id="sceneText"></p>
       </section>
 
+      <section class="result" id="resultPanel" hidden aria-live="polite">
+        <span>직전 선택의 결과</span>
+        <p id="resultText"></p>
+      </section>
+
       <section class="controls" id="controls" aria-label="선택 입력"></section>
 
       <section class="meta">
-        <p id="bleStatus">BLE 확인 중</p>
+        <div class="connectionStatus">
+          <p id="storyStatus">스토리 생성기 확인 중</p>
+          <p id="bleStatus">BLE 확인 중</p>
+        </div>
+        <p class="errorMessage" id="errorMessage" hidden></p>
+        <div class="inventory" id="inventory" aria-label="아이템"></div>
         <div class="traits" id="traits"></div>
       </section>
 
