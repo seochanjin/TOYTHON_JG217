@@ -8,18 +8,27 @@ const resetButton = document.querySelector("#resetButton");
 const survivalModeButton = document.querySelector("#survivalModeButton");
 const mbtiModeButton = document.querySelector("#mbtiModeButton");
 
-let knownChoices = [];
 let isSending = false;
 let lastTurn = -1;
 let lastScene = "";
 let typeTimer = null;
 let resultTimer = null;
 
+async function requestJson(url, options) {
+  const res = await fetch(url, options);
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.error || "요청을 처리하지 못했다.");
+  }
+  return payload;
+}
+
 async function loadState() {
-  const res = await fetch("/api/state");
-  const payload = await res.json();
-  knownChoices = payload.choices;
-  render(payload);
+  try {
+    render(await requestJson("/api/state"));
+  } catch (err) {
+    resultLineEl.textContent = err.message;
+  }
 }
 
 async function sendChoice(choice) {
@@ -28,12 +37,13 @@ async function sendChoice(choice) {
   resultLineEl.textContent = "판정 중...";
   controlsEl.classList.add("locked");
   try {
-    const res = await fetch("/api/input", {
+    render(await requestJson("/api/input", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ choice, source: "phone" })
-    });
-    render(await res.json(), { forceDrama: true });
+    }), { forceDrama: true });
+  } catch (err) {
+    resultLineEl.textContent = err.message;
   } finally {
     window.setTimeout(() => {
       isSending = false;
@@ -43,19 +53,27 @@ async function sendChoice(choice) {
 }
 
 async function resetGame() {
-  const res = await fetch("/api/reset", { method: "POST" });
-  render(await res.json());
+  try {
+    lastTurn = -1;
+    lastScene = "";
+    render(await requestJson("/api/reset", { method: "POST" }));
+  } catch (err) {
+    resultLineEl.textContent = err.message;
+  }
 }
 
 async function setMode(mode) {
-  const res = await fetch("/api/mode", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mode })
-  });
-  lastTurn = -1;
-  lastScene = "";
-  render(await res.json());
+  try {
+    lastTurn = -1;
+    lastScene = "";
+    render(await requestJson("/api/mode", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode })
+    }));
+  } catch (err) {
+    resultLineEl.textContent = err.message;
+  }
 }
 
 function render(payload) {
@@ -73,11 +91,12 @@ function render(payload) {
   mbtiModeButton.classList.toggle("active", state.mode === "mbti");
   chapterEl.textContent = chapterText(state);
   document.body.dataset.tone = state.sceneTone || "neutral";
+
   if (shouldAnimate) {
     sceneTextEl.textContent = "";
     typeResult(resultText(state), () => typeScene(state.scene));
     playOutcomeEffect(state);
-  } else if (!typeTimer && !resultTimer) {
+  } else if (!typeTimer && !resultTimer && !isSending) {
     sceneTextEl.textContent = state.scene;
     resultLineEl.textContent = resultText(state);
   }
@@ -108,7 +127,7 @@ function resultText(state) {
       : "각 장면에는 정답이 없다. 당신이 어떤 선택을 남기는지만 기록된다.";
   }
   return state.turn > 0
-    ? formatResult(state.log[0] || "")
+    ? state.lastOutcome?.result || formatResult(state.log[0] || "")
     : "아직 이전 선택이 없다. 첫 사건의 성격을 판정한다.";
 }
 
@@ -124,6 +143,7 @@ function chapterText(state) {
 
 function formatResult(logLine) {
   return logLine
+    .replace(/^\d+턴\s*·\s*.+?:\s*/, "")
     .replace(/^\d+턴:\s*.+?\s*-\s*/, "")
     .replace(/^\d+문항:\s*/, "방금 선택: ");
 }
@@ -141,7 +161,7 @@ function playOutcomeEffect(state) {
   document.body.classList.remove("outcome-heal", "outcome-damage");
   window.requestAnimationFrame(() => {
     document.body.classList.add(effectClass);
-    window.setTimeout(() => document.body.classList.remove(effectClass), 1360);
+    window.setTimeout(() => document.body.classList.remove(effectClass), 2720);
   });
 }
 
@@ -164,7 +184,7 @@ function renderSummary(state, choices) {
   choices.forEach((choice) => {
     const item = document.createElement("div");
     item.className = "summaryItem";
-    item.innerHTML = `<span>${choice.label}</span><strong>${state.traits[choice.id]}</strong>`;
+    item.innerHTML = `<span>${choice.label}</span><strong>${state.traits[choice.id] || 0}</strong>`;
     grid.append(item);
   });
   summaryEl.append(grid);

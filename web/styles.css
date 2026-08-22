@@ -2,12 +2,10 @@
   color-scheme: dark;
   --bg: #08090b;
   --panel: #17191d;
-  --panel-2: #22262c;
   --line: #414957;
   --text: #f5f1e8;
   --muted: #aeb6bf;
   --accent: #d8b45f;
-  --danger: #df5b61;
 }
 
 * {
@@ -27,22 +25,6 @@ body::after {
   pointer-events: none;
   opacity: 0;
   z-index: 20;
-}
-
-body.outcome-heal::after {
-  animation: healPulse 1360ms ease-out;
-  background: radial-gradient(circle at 50% 42%, rgba(89, 220, 125, 0.56), rgba(89, 220, 125, 0.08) 44%, transparent 74%);
-}
-
-body.outcome-damage {
-  animation: hitShake 960ms cubic-bezier(.36,.07,.19,.97);
-}
-
-body.outcome-damage::after {
-  animation: damageFlash 1360ms ease-out;
-  background:
-    radial-gradient(circle at 50% 44%, transparent 0 38%, rgba(105, 0, 0, 0.5) 100%),
-    linear-gradient(180deg, rgba(205, 36, 42, 0.24), rgba(0, 0, 0, 0));
 }
 
 body {
@@ -81,6 +63,22 @@ body[data-tone="relic"] {
     radial-gradient(circle at 50% -18%, rgba(217, 173, 71, 0.34), transparent 36%),
     linear-gradient(180deg, #211a10 0, #08090b 72%);
   animation: relicFlicker 4.8s steps(6, end) infinite;
+}
+
+body.outcome-heal::after {
+  animation: healPulse 2720ms ease-out;
+  background: radial-gradient(circle at 50% 42%, rgba(89, 220, 125, 0.56), rgba(89, 220, 125, 0.08) 44%, transparent 74%);
+}
+
+body.outcome-damage {
+  animation: hitShake 1920ms cubic-bezier(.36,.07,.19,.97);
+}
+
+body.outcome-damage::after {
+  animation: damageFlash 2720ms ease-out;
+  background:
+    radial-gradient(circle at 50% 44%, transparent 0 38%, rgba(105, 0, 0, 0.5) 100%),
+    linear-gradient(180deg, rgba(205, 36, 42, 0.24), rgba(0, 0, 0, 0));
 }
 
 button {
@@ -123,22 +121,23 @@ h1 {
   line-height: 1.1;
 }
 
+.iconButton,
+.modeButton {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(23, 25, 29, 0.9);
+  color: var(--text);
+}
+
 .iconButton {
   width: 42px;
   height: 42px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(23, 25, 29, 0.92);
-  color: var(--text);
   font-size: 24px;
 }
 
 .modeButton {
   min-width: 48px;
   height: 34px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(23, 25, 29, 0.78);
   color: var(--muted);
   font-size: 12px;
   font-weight: 800;
@@ -170,11 +169,11 @@ h1 {
 }
 
 body.outcome-heal .stage {
-  animation: stageLift 1360ms ease-out;
+  animation: stageLift 2720ms ease-out;
 }
 
 body.outcome-damage .stage {
-  animation: stageImpact 960ms ease-out;
+  animation: stageImpact 1920ms ease-out;
 }
 
 .stage::before {
@@ -208,7 +207,7 @@ body[data-tone="relic"] .stage::before {
   padding: 18px;
   display: grid;
   align-content: start;
-  gap: 20px;
+  gap: 18px;
 }
 
 .chapter {
@@ -222,18 +221,8 @@ body[data-tone="relic"] .stage::before {
   font-weight: 800;
 }
 
-.resultBlock,
-.eventBlock {
-  display: grid;
-}
-
-.resultBlock {
-  padding-bottom: 18px;
-  border-bottom: 1px solid rgba(216, 180, 95, 0.26);
-}
-
-.resultBlock p,
-.eventBlock p {
+.resultLine,
+.sceneText {
   margin: 0;
   word-break: keep-all;
   font-size: clamp(24px, 7vw, 36px);
@@ -241,14 +230,20 @@ body[data-tone="relic"] .stage::before {
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
 }
 
-body.outcome-damage .resultBlock p,
-body.outcome-damage .eventBlock p {
-  animation: textBlur 840ms ease-out;
+.resultLine {
+  min-height: 4.2em;
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(216, 180, 95, 0.26);
+  color: #fff8e8;
 }
 
-.eventBlock {
+.sceneText {
   min-height: 260px;
-  align-content: start;
+}
+
+body.outcome-damage .resultLine,
+body.outcome-damage .sceneText {
+  animation: textBlur 1680ms ease-out;
 }
 
 .summary {
@@ -444,7 +439,7 @@ body.outcome-damage .eventBlock p {
     display: none;
   }
 
-  .eventBlock {
+  .sceneText {
     min-height: 210px;
   }
 
