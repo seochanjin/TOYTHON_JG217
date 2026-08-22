@@ -79,6 +79,8 @@ async function setMode(mode) {
 function render(payload) {
   const { state, choices } = payload;
   const shouldAnimate = state.turn !== lastTurn || state.scene !== lastScene;
+  const isTyping = Boolean(typeTimer || resultTimer);
+  const deferChoices = state.mode === "mbti" && shouldAnimate && !state.gameOver;
   lastTurn = state.turn;
   lastScene = state.scene;
 
@@ -94,13 +96,28 @@ function render(payload) {
 
   if (shouldAnimate) {
     sceneTextEl.textContent = "";
-    typeResult(resultText(state), () => typeScene(state.scene));
+    if (deferChoices) {
+      controlsEl.replaceChildren();
+      controlsEl.classList.add("locked");
+    }
+    typeResult(resultText(state), () => {
+      typeScene(state.scene, () => {
+        if (deferChoices) renderControls(choices);
+      });
+    });
     playOutcomeEffect(state);
   } else if (!typeTimer && !resultTimer && !isSending) {
     sceneTextEl.textContent = state.scene;
     resultLineEl.textContent = resultText(state);
   }
 
+  if (deferChoices || (state.mode === "mbti" && isTyping)) return;
+  renderControls(choices);
+  renderSummary(state, choices);
+}
+
+function renderControls(choices) {
+  controlsEl.classList.remove("locked");
   controlsEl.replaceChildren();
   choices.forEach((choice, index) => {
     const button = document.createElement("button");
@@ -110,8 +127,6 @@ function render(payload) {
     button.addEventListener("click", () => sendChoice(choice.id));
     controlsEl.append(button);
   });
-
-  renderSummary(state, choices);
 }
 
 function resultText(state) {
@@ -211,7 +226,7 @@ function renderMbtiSummary(state) {
   summaryEl.append(grid);
 }
 
-function typeScene(text) {
+function typeScene(text, onDone) {
   window.clearInterval(typeTimer);
   sceneTextEl.textContent = "";
   let index = 0;
@@ -221,6 +236,7 @@ function typeScene(text) {
     if (index > text.length) {
       window.clearInterval(typeTimer);
       typeTimer = null;
+      if (onDone) onDone();
     }
   }, 22);
 }

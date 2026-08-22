@@ -1,29 +1,99 @@
-const baseOptions = [
+const scorePatterns = [
   [
-    { label: "먼저 다가간다", scores: { E: 1, F: 1 } },
-    { label: "거리를 둔다", scores: { I: 1, S: 1 } },
-    { label: "규칙을 찾는다", scores: { T: 1, J: 1 } },
-    { label: "흐름에 맡긴다", scores: { N: 1, P: 1 } }
+    { intent: "approach", scores: { E: 1, F: 1 } },
+    { intent: "observe", scores: { I: 1, S: 1 } },
+    { intent: "analyze", scores: { T: 1, J: 1 } },
+    { intent: "improvise", scores: { N: 1, P: 1 } }
   ],
   [
-    { label: "말을 건다", scores: { E: 1, F: 1 } },
-    { label: "흔적을 살핀다", scores: { I: 1, S: 1 } },
-    { label: "모순을 찾는다", scores: { T: 1, N: 1 } },
-    { label: "다른 길을 택한다", scores: { P: 1, N: 1 } }
+    { intent: "approach", scores: { E: 1, F: 1 } },
+    { intent: "observe", scores: { I: 1, S: 1 } },
+    { intent: "analyze", scores: { T: 1, N: 1 } },
+    { intent: "improvise", scores: { P: 1, N: 1 } }
   ],
   [
-    { label: "도움을 믿는다", scores: { F: 1, E: 1 } },
-    { label: "위험을 계산한다", scores: { T: 1, S: 1 } },
-    { label: "계획을 세운다", scores: { J: 1, S: 1 } },
-    { label: "즉흥적으로 고른다", scores: { P: 1, N: 1 } }
+    { intent: "approach", scores: { F: 1, E: 1 } },
+    { intent: "observe", scores: { T: 1, S: 1 } },
+    { intent: "analyze", scores: { J: 1, S: 1 } },
+    { intent: "improvise", scores: { P: 1, N: 1 } }
   ],
   [
-    { label: "감정을 읽는다", scores: { F: 1, N: 1 } },
-    { label: "사실을 확인한다", scores: { T: 1, S: 1 } },
-    { label: "순서를 정한다", scores: { J: 1, T: 1 } },
-    { label: "가능성을 열어둔다", scores: { P: 1, N: 1 } }
+    { intent: "approach", scores: { F: 1, N: 1 } },
+    { intent: "observe", scores: { T: 1, S: 1 } },
+    { intent: "analyze", scores: { J: 1, T: 1 } },
+    { intent: "improvise", scores: { P: 1, N: 1 } }
   ]
 ];
+
+const focusById = {
+  letter_room: "편지",
+  crying_gate: "세 사람",
+  blue_well: "푸른 샘",
+  broken_clock: "멈춘 시계",
+  silent_child: "아이",
+  mirror_table: "거울 식탁",
+  wet_footprints: "발자국",
+  singing_door: "노래하는 문",
+  white_mask: "흰 가면",
+  ash_library: "타지 않은 책",
+  warm_window: "따뜻한 창문",
+  sleeping_beast: "잠든 짐승",
+  silver_bridge: "은빛 다리",
+  red_thread: "붉은 실",
+  empty_throne: "빈 왕좌",
+  glass_forest: "유리 숲",
+  locked_diary: "잠긴 일기장",
+  laughing_shadow: "웃는 그림자",
+  market_noon: "시장 사람들",
+  black_lantern: "검은 등불",
+  frozen_river: "얼어붙은 강",
+  old_contract: "찢어진 계약서",
+  stair_breath: "계단 아래 숨소리",
+  flower_wound: "벽의 꽃",
+  nameless_room: "이름 없는 방",
+  golden_bell: "금빛 종",
+  blue_letter: "젖은 편지",
+  red_door: "붉은 문",
+  sleeping_city: "잠든 도시",
+  paper_boat: "종이배",
+  ivory_key: "상아빛 열쇠",
+  four_chairs: "네 의자",
+  cracked_sky: "갈라진 하늘",
+  soft_voice: "어둠 속 목소리",
+  moon_pool: "달빛 웅덩이",
+  bone_compass: "뼈 나침반",
+  quiet_banquet: "빈 식탁",
+  green_door: "초록 문",
+  rusted_sword: "녹슨 검",
+  white_stairs: "하얀 계단",
+  sealed_box: "봉인된 상자",
+  rain_hall: "비 내리는 복도",
+  smiling_portrait: "웃는 초상화",
+  iron_scale: "철 저울",
+  warm_hand: "보이지 않는 손",
+  quiet_station: "빈 역",
+  blue_fire: "푸른 불꽃",
+  bloodless_knife: "젖은 칼",
+  sealed_mouth: "봉인된 석상",
+  empty_cradle: "빈 요람",
+  silver_coin: "은화",
+  deep_aquarium: "벽 속 수조",
+  warning_wall: "경고문",
+  amber_eye: "호박색 눈",
+  cold_bed: "차가운 침대",
+  blue_thread: "푸른 실",
+  red_stage: "붉은 무대",
+  stone_garden: "돌 정원",
+  last_window: "마지막 창문",
+  black_water: "검은 물"
+};
+
+const labelsByIntent = {
+  approach: (focus) => `${focus}에 먼저 반응한다`,
+  observe: (focus) => `${focus}의 흔적을 살핀다`,
+  analyze: (focus) => `${focus}의 규칙을 찾는다`,
+  improvise: (focus) => `${focus}에 몸을 맡긴다`
+};
 
 const scenes = [
   ["letter_room", "낡은 여관 방에 촛불이 켜져 있고, 침대 위에는 당신의 이름이 적힌 편지가 놓여 있다.", "relic"],
@@ -88,11 +158,17 @@ const scenes = [
   ["black_water", "검은 물 위에 네 개의 달이 떠 있다. 하나는 당신이 눈을 깜빡일 때마다 사라진다.", "dark"]
 ];
 
-const mbtiQuestions = scenes.map(([id, text, tone], index) => ({
-  id,
-  text,
-  tone,
-  options: baseOptions[index % baseOptions.length]
-}));
+const mbtiQuestions = scenes.map(([id, text, tone], index) => {
+  const focus = focusById[id] || "장면";
+  return {
+    id,
+    text,
+    tone,
+    options: scorePatterns[index % scorePatterns.length].map(({ intent, scores }) => ({
+      label: labelsByIntent[intent](focus),
+      scores
+    }))
+  };
+});
 
 module.exports = { mbtiQuestions };
