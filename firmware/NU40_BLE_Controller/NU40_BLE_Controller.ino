@@ -10,10 +10,14 @@ const uint8_t LED_OFF_LEVEL = HIGH;
 BLEService gameService("7a4a0001-2d2d-4d5a-9c7a-217000000001");
 BLECharacteristic buttonCharacteristic("7a4a0002-2d2d-4d5a-9c7a-217000000001");
 BLECharacteristic healthCharacteristic("7a4a0003-2d2d-4d5a-9c7a-217000000001");
+BLECharacteristic effectCharacteristic("7a4a0004-2d2d-4d5a-9c7a-217000000001");
 
 uint8_t lastButtonMask = 0;
 uint8_t healthValue = 4;
 unsigned long lastNotifyMs = 0;
+uint8_t effectTogglesRemaining = 0;
+unsigned long lastEffectMs = 0;
+bool effectLedOn = false;
 
 void setup() {
   for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
@@ -42,10 +46,18 @@ void setup() {
   healthCharacteristic.begin();
   healthCharacteristic.write8(healthValue);
 
+  effectCharacteristic.setProperties(CHR_PROPS_WRITE);
+  effectCharacteristic.setPermission(SECMODE_OPEN, SECMODE_OPEN);
+  effectCharacteristic.setFixedLen(1);
+  effectCharacteristic.setWriteCallback(effectWriteCallback);
+  effectCharacteristic.begin();
+
   startAdvertising();
 }
 
 void loop() {
+  updateEffect();
+
   uint8_t mask = readButtonMask();
   unsigned long now = millis();
 
@@ -59,6 +71,23 @@ void loop() {
   }
 
   delay(5);
+}
+
+void updateEffect() {
+  if (effectTogglesRemaining == 0) return;
+
+  unsigned long now = millis();
+  if (now - lastEffectMs < 85) return;
+
+  lastEffectMs = now;
+  effectLedOn = !effectLedOn;
+  digitalWrite(PIN_LED1, effectLedOn ? LED_ON_LEVEL : LED_OFF_LEVEL);
+  effectTogglesRemaining--;
+
+  if (effectTogglesRemaining == 0) {
+    effectLedOn = false;
+    showHealth(healthValue);
+  }
 }
 
 uint8_t readButtonMask() {
@@ -84,6 +113,16 @@ void healthWriteCallback(uint16_t conn_hdl, BLECharacteristic* chr, uint8_t* dat
   if (len > 0) {
     showHealth(data[0]);
     healthCharacteristic.write8(healthValue);
+  }
+}
+
+void effectWriteCallback(uint16_t conn_hdl, BLECharacteristic* chr, uint8_t* data, uint16_t len) {
+  (void) conn_hdl;
+  (void) chr;
+  if (len > 0 && data[0] == 1) {
+    effectTogglesRemaining = 8;
+    lastEffectMs = 0;
+    effectLedOn = false;
   }
 }
 

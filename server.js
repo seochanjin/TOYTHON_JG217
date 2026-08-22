@@ -43,7 +43,9 @@ function newGame() {
     maxHealth: 4,
     gameOver: false,
     scene: scenes[0],
+    sceneTone: toneForScene(scenes[0]),
     lastChoice: null,
+    lastOutcome: null,
     log: ["트럭에 치인 뒤, 당신은 미로 앞에서 깨어났다. 이곳에서는 행동보다 판정이 먼저다."],
     traits: {
       positive: 0,
@@ -70,12 +72,14 @@ function applyChoice(choiceId, source = "web") {
   const successChance = choice.id === target.id ? 0.72 : 0.38;
   const success = Math.random() < successChance;
   const eventText = sample(success ? goodEvents : badEvents);
+  state.lastOutcome = { success, result: eventText };
 
   if (!success) state.health = Math.max(0, state.health - 1);
   if (success && Math.random() < 0.18) state.health = Math.min(state.maxHealth, state.health + 1);
 
   const nextScene = sample(scenes);
   state.scene = nextScene;
+  state.sceneTone = toneForScene(nextScene);
   state.log = [
     `${state.turn}턴: ${choice.label} 선택 - ${eventText}`,
     ...state.log
@@ -84,15 +88,25 @@ function applyChoice(choiceId, source = "web") {
   if (state.health <= 0) {
     state.gameOver = true;
     state.scene = `미로가 조용해졌다. 당신은 ${state.turn}턴을 버텼다. 다음 입력으로 새 게임을 시작한다.`;
+    state.sceneTone = "dark";
     state.log = [`게임 종료: 총 ${state.turn}턴 생존`, ...state.log].slice(0, 8);
   }
 
   writeBoardHealth();
+  if (success) writeBoardEffect(1);
   return state;
 }
 
 function sample(items) {
   return items[Math.floor(Math.random() * items.length)];
+}
+
+function toneForScene(scene) {
+  if (scene.includes("푸른") || scene.includes("물") || scene.includes("샘")) return "blue";
+  if (scene.includes("손자국") || scene.includes("피") || scene.includes("날카로운")) return "danger";
+  if (scene.includes("어두운") || scene.includes("조용") || scene.includes("숨")) return "dark";
+  if (scene.includes("안내판") || scene.includes("표식") || scene.includes("종소리")) return "relic";
+  return "neutral";
 }
 
 function json(res, status, body) {
@@ -173,6 +187,10 @@ function writeBoardHealth() {
   if (bleBridge) bleBridge.writeHealth(state.health);
 }
 
+function writeBoardEffect(value) {
+  if (bleBridge) bleBridge.writeEffect(value);
+}
+
 function startBleBridge() {
   let noble;
   try {
@@ -185,9 +203,11 @@ function startBleBridge() {
   const SERVICE_UUID = "7a4a00012d2d4d5a9c7a217000000001";
   const BUTTON_UUID = "7a4a00022d2d4d5a9c7a217000000001";
   const HEALTH_UUID = "7a4a00032d2d4d5a9c7a217000000001";
+  const EFFECT_UUID = "7a4a00042d2d4d5a9c7a217000000001";
   const boardName = "TOYTHON-NU40";
   let status = "waiting for Bluetooth";
   let healthChar = null;
+  let effectChar = null;
   let lastMask = 0;
 
   function scan() {
@@ -218,16 +238,18 @@ function startBleBridge() {
       peripheral.once("disconnect", () => {
         status = "disconnected";
         healthChar = null;
+        effectChar = null;
         setTimeout(scan, 1000);
       });
 
       const result = await peripheral.discoverSomeServicesAndCharacteristicsAsync(
         [SERVICE_UUID],
-        [BUTTON_UUID, HEALTH_UUID]
+        [BUTTON_UUID, HEALTH_UUID, EFFECT_UUID]
       );
 
       const buttonChar = result.characteristics.find((char) => char.uuid === BUTTON_UUID);
       healthChar = result.characteristics.find((char) => char.uuid === HEALTH_UUID);
+      effectChar = result.characteristics.find((char) => char.uuid === EFFECT_UUID);
 
       if (buttonChar) {
         buttonChar.on("data", (data) => {
@@ -259,6 +281,10 @@ function startBleBridge() {
     writeHealth(value) {
       if (!healthChar) return;
       healthChar.write(Buffer.from([Math.max(0, Math.min(4, value))]), false, () => {});
+    },
+    writeEffect(value) {
+      if (!effectChar) return;
+      effectChar.write(Buffer.from([Math.max(0, Math.min(255, value))]), false, () => {});
     }
   };
 }

@@ -10,6 +10,7 @@ let isSending = false;
 let lastTurn = -1;
 let lastScene = "";
 let typeTimer = null;
+let resultTimer = null;
 
 async function loadState() {
   const res = await fetch("/api/state");
@@ -50,15 +51,14 @@ function render(payload) {
   lastScene = state.scene;
 
   chapterEl.textContent = `TURN ${state.turn}`;
+  document.body.dataset.tone = state.sceneTone || "neutral";
   if (shouldAnimate) {
     typeScene(state.scene);
+    typeResult(resultText(state));
   } else if (!typeTimer) {
     sceneTextEl.textContent = state.scene;
+    if (!resultTimer) resultLineEl.textContent = resultText(state);
   }
-
-  resultLineEl.textContent = state.turn > 0
-    ? formatResult(state.log[0] || "")
-    : "아직 이전 선택이 없다. 첫 사건의 성격을 판정한다.";
 
   controlsEl.replaceChildren();
   choices.forEach((choice, index) => {
@@ -71,6 +71,12 @@ function render(payload) {
   });
 
   renderSummary(state, choices);
+}
+
+function resultText(state) {
+  return state.turn > 0
+    ? formatResult(state.log[0] || "")
+    : "아직 이전 선택이 없다. 첫 사건의 성격을 판정한다.";
 }
 
 function formatResult(logLine) {
@@ -107,6 +113,20 @@ function typeScene(text) {
     if (index > text.length) {
       window.clearInterval(typeTimer);
       typeTimer = null;
+    }
+  }, 22);
+}
+
+function typeResult(text) {
+  window.clearInterval(resultTimer);
+  resultLineEl.textContent = "";
+  let index = 0;
+  resultTimer = window.setInterval(() => {
+    resultLineEl.textContent = text.slice(0, index);
+    index += 1;
+    if (index > text.length) {
+      window.clearInterval(resultTimer);
+      resultTimer = null;
     }
   }, 22);
 }
