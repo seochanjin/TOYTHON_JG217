@@ -53,12 +53,12 @@ function render(payload) {
   chapterEl.textContent = `TURN ${state.turn}`;
   document.body.dataset.tone = state.sceneTone || "neutral";
   if (shouldAnimate) {
-    typeScene(state.scene);
-    typeResult(resultText(state));
-    playHealEffect(state);
-  } else if (!typeTimer) {
+    sceneTextEl.textContent = "";
+    typeResult(resultText(state), () => typeScene(state.scene));
+    playOutcomeEffect(state);
+  } else if (!typeTimer && !resultTimer) {
     sceneTextEl.textContent = state.scene;
-    if (!resultTimer) resultLineEl.textContent = resultText(state);
+    resultLineEl.textContent = resultText(state);
   }
 
   controlsEl.replaceChildren();
@@ -84,12 +84,20 @@ function formatResult(logLine) {
   return logLine.replace(/^\d+턴:\s*.+?\s*-\s*/, "");
 }
 
-function playHealEffect(state) {
-  if (state.turn <= 0 || !state.lastOutcome?.healed) return;
-  document.body.classList.remove("outcome-heal");
+function playOutcomeEffect(state) {
+  if (state.turn <= 0 || !state.lastOutcome) return;
+
+  const effectClass = state.lastOutcome.healed
+    ? "outcome-heal"
+    : state.lastOutcome.damaged
+      ? "outcome-damage"
+      : null;
+  if (!effectClass) return;
+
+  document.body.classList.remove("outcome-heal", "outcome-damage");
   window.requestAnimationFrame(() => {
-    document.body.classList.add("outcome-heal");
-    window.setTimeout(() => document.body.classList.remove("outcome-heal"), 520);
+    document.body.classList.add(effectClass);
+    window.setTimeout(() => document.body.classList.remove(effectClass), 1360);
   });
 }
 
@@ -127,7 +135,7 @@ function typeScene(text) {
   }, 22);
 }
 
-function typeResult(text) {
+function typeResult(text, onDone) {
   window.clearInterval(resultTimer);
   resultLineEl.textContent = "";
   let index = 0;
@@ -137,6 +145,7 @@ function typeResult(text) {
     if (index > text.length) {
       window.clearInterval(resultTimer);
       resultTimer = null;
+      if (onDone) onDone();
     }
   }, 22);
 }

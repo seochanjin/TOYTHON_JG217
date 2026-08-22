@@ -26,13 +26,23 @@ body::after {
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 520ms ease;
   z-index: 20;
 }
 
 body.outcome-heal::after {
-  opacity: 0.3;
+  animation: healPulse 1360ms ease-out;
   background: radial-gradient(circle at 50% 42%, rgba(89, 220, 125, 0.56), rgba(89, 220, 125, 0.08) 44%, transparent 74%);
+}
+
+body.outcome-damage {
+  animation: hitShake 960ms cubic-bezier(.36,.07,.19,.97);
+}
+
+body.outcome-damage::after {
+  animation: damageFlash 1360ms ease-out;
+  background:
+    radial-gradient(circle at 50% 44%, transparent 0 38%, rgba(105, 0, 0, 0.5) 100%),
+    linear-gradient(180deg, rgba(205, 36, 42, 0.24), rgba(0, 0, 0, 0));
 }
 
 body {
@@ -48,12 +58,14 @@ body[data-tone="blue"] {
   background:
     radial-gradient(circle at 50% -10%, rgba(83, 176, 218, 0.36), transparent 38%),
     linear-gradient(180deg, #10202a 0, #070a0d 72%);
+  animation: waterDrift 9.6s ease-in-out infinite alternate;
 }
 
 body[data-tone="danger"] {
   background:
     radial-gradient(circle at 50% -8%, rgba(210, 60, 54, 0.3), transparent 36%),
     linear-gradient(180deg, #241315 0, #08090b 74%);
+  animation: dangerBreath 3.2s ease-in-out infinite alternate;
 }
 
 body[data-tone="dark"] {
@@ -61,12 +73,14 @@ body[data-tone="dark"] {
     radial-gradient(circle at 50% -18%, rgba(96, 105, 124, 0.14), transparent 34%),
     linear-gradient(180deg, #0d0f14 0, #030405 76%);
   filter: brightness(0.82);
+  animation: darkSink 6.4s ease-in-out infinite alternate;
 }
 
 body[data-tone="relic"] {
   background:
     radial-gradient(circle at 50% -18%, rgba(217, 173, 71, 0.34), transparent 36%),
     linear-gradient(180deg, #211a10 0, #08090b 72%);
+  animation: relicFlicker 4.8s steps(6, end) infinite;
 }
 
 button {
@@ -132,6 +146,14 @@ h1 {
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
 }
 
+body.outcome-heal .stage {
+  animation: stageLift 1360ms ease-out;
+}
+
+body.outcome-damage .stage {
+  animation: stageImpact 960ms ease-out;
+}
+
 .stage::before {
   content: "";
   position: absolute;
@@ -142,6 +164,18 @@ h1 {
     linear-gradient(0deg, rgba(216, 180, 95, 0.04) 1px, transparent 1px);
   background-size: 36px 36px;
   opacity: 0.8;
+}
+
+body[data-tone="blue"] .stage::before {
+  animation: gridFlow 10s linear infinite;
+}
+
+body[data-tone="danger"] .stage::before {
+  animation: gridPulse 2.8s ease-in-out infinite alternate;
+}
+
+body[data-tone="relic"] .stage::before {
+  animation: gridFlicker 4.4s steps(5, end) infinite;
 }
 
 .stageFrame {
@@ -182,6 +216,11 @@ h1 {
   font-size: clamp(24px, 7vw, 36px);
   line-height: 1.42;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+}
+
+body.outcome-damage .resultBlock p,
+body.outcome-damage .eventBlock p {
+  animation: textBlur 840ms ease-out;
 }
 
 .eventBlock {
@@ -286,6 +325,83 @@ h1 {
 
 .controls.locked .choice {
   opacity: 0.58;
+}
+
+@keyframes hitShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-7px, 2px, 0); }
+  30% { transform: translate3d(6px, -2px, 0); }
+  45% { transform: translate3d(-5px, 1px, 0); }
+  60% { transform: translate3d(4px, 0, 0); }
+  75% { transform: translate3d(-2px, 0, 0); }
+}
+
+@keyframes damageFlash {
+  0% { opacity: 0; }
+  12% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+@keyframes healPulse {
+  0% { opacity: 0; transform: scale(0.92); }
+  18% { opacity: 0.5; }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+
+@keyframes stageLift {
+  0% { box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34); }
+  25% { box-shadow: 0 0 38px rgba(89, 220, 125, 0.28), 0 18px 42px rgba(0, 0, 0, 0.34); }
+  100% { box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34); }
+}
+
+@keyframes stageImpact {
+  0% { filter: blur(0); }
+  18% { filter: blur(1.8px) brightness(0.82); }
+  100% { filter: blur(0); }
+}
+
+@keyframes textBlur {
+  0% { filter: blur(0); }
+  22% { filter: blur(2px); }
+  100% { filter: blur(0); }
+}
+
+@keyframes waterDrift {
+  0% { filter: saturate(1) brightness(1); }
+  100% { filter: saturate(1.12) brightness(1.08); }
+}
+
+@keyframes dangerBreath {
+  0% { filter: saturate(1) brightness(0.95); }
+  100% { filter: saturate(1.22) brightness(1.05); }
+}
+
+@keyframes darkSink {
+  0% { filter: brightness(0.78); }
+  100% { filter: brightness(0.9); }
+}
+
+@keyframes relicFlicker {
+  0%, 100% { filter: brightness(1); }
+  40% { filter: brightness(1.08); }
+  55% { filter: brightness(0.95); }
+  72% { filter: brightness(1.12); }
+}
+
+@keyframes gridFlow {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 36px 54px, 0 36px; }
+}
+
+@keyframes gridPulse {
+  from { opacity: 0.45; }
+  to { opacity: 0.95; }
+}
+
+@keyframes gridFlicker {
+  0%, 100% { opacity: 0.72; }
+  45% { opacity: 0.95; }
+  70% { opacity: 0.52; }
 }
 
 @media (max-height: 700px) {
