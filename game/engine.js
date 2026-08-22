@@ -150,12 +150,12 @@ function createInitialState() {
     items: [],
     flags: {},
     history: [],
-    log: ["게임 시작 · 낯선 미로에서 살아남아야 한다."],
+    log: ["게임 시작 · 고대 판타지 미로에서 살아남아야 한다."],
     traits: {
       positive: 0,
       negative: 0,
-      neutral: 0,
-      random: 0
+      observe: 0,
+      instinct: 0
     }
   };
 }

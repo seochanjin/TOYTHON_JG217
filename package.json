@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env server.js",
     "test": "node --test",
-    "check": "node --check server.js && node --check game/engine.js && node --check game/story-service.js && node --check web/app.js"
+    "check": "node --check server.js && node --check mbtiQuestions.js && node --check game/constants.js && node --check game/engine.js && node --check game/story-service.js && node --check web/app.js"
   },
   "optionalDependencies": {
     "@abandonware/noble": "^1.9.2-25"

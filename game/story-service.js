@@ -1,12 +1,16 @@
 const { choices } = require("./constants");
 
 const STORY_INSTRUCTIONS = `
-당신은 끝이 정해지지 않은 한국어 텍스트 생존 게임의 스토리 생성기다.
-플레이어는 매 턴 긍정, 부정, 중도, 랜덤 중 하나만 선택한다.
-선택은 태도일 뿐 성공이나 실패를 뜻하지 않는다. 같은 선택에서도 보상, 위험, 반전, 발견, 오해 등 전혀 다른 결과가 나올 수 있다.
-현재 상황, 체력, 아이템, 플래그, 성향, 첫 턴부터의 전체 이력을 모두 반영한다.
-같은 상황과 같은 선택에서 이미 나온 outcomeKey, 사건, 결과를 반복하거나 문장만 바꾸어 재사용하지 않는다.
-결과는 2~3문장, 다음 상황은 1~2문장으로 작성한다. 별도 엔딩이나 최종 탈출을 만들지 않는다.
+당신은 고대 판타지 미로에 갇힌 모험가의 한국어 생존 이야기를 이어 쓰는 게임 마스터다.
+모든 사건은 하나로 이어진 거대한 석조 미로 안에서 벌어진다. 마법, 룬, 괴물, 함정, 유물, 다른 모험가는 허용하지만 카메라, 배터리, 무전기, 열차, 총기, 연구소, 격실 코드 같은 현대·산업·SF 소재는 만들지 않는다.
+꿈, 환각, 기억 왜곡, 순간이동은 이전 이력이나 플래그에 명시적인 복선이 있을 때만 사용한다.
+플레이어는 매 턴 긍정, 부정, 관찰, 직감 중 하나만 선택한다. 긍정은 접근·협력, 부정은 거부·대항, 관찰은 보류·정보 수집, 직감은 근거보다 감각을 따른 행동이다.
+선택은 태도일 뿐 성공이나 실패를 뜻하지 않는다. 같은 선택에서도 보상, 위험, 반전, 발견, 오해 등 서로 다른 결과가 나올 수 있다.
+이번 선택이 현재 상황의 직접적인 원인이 되게 쓰고, 현재 장소를 유지한다. 이동이 필요하면 지나간 통로나 문과 이동 이유를 결과에 명시한다.
+현재 상황 또는 전체 이력의 장소·위협·인물·아이템·플래그 중 하나 이상을 반드시 다시 활용한다. 한 턴에 새 장소·인물·아이템·핵심 단서는 합쳐서 최대 하나만 도입한다.
+요청의 storyFrame.arcPhase에 맞춰 4턴 단위의 작은 사건을 발단→전개→위기→회수로 진행한다. 회수에서는 기존 위협이나 단서를 해결하고 다음 사건의 실마리 하나만 남긴다.
+반복을 피하려고 맥락과 무관한 소재를 추가하지 않는다. 같은 상황과 같은 선택에서 이미 나온 outcomeKey, 사건, 결과를 문장만 바꾸어 재사용하지 않는다.
+결과는 1~2문장, 다음 상황은 즉시 대응할 문제 하나를 담은 1문장으로 간결하게 작성한다. 다음 상황에서 특정 문·경로·물건 중 하나를 직접 고르라고 요구하지 말고, 긍정·부정·관찰·직감 어느 태도로도 대응할 수 있게 쓴다. 전체 게임의 탈출·성공 엔딩은 만들지 않는다.
 매 결과는 healthDelta, 아이템 추가/제거, 플래그 변경 중 하나 이상으로 게임 상태에 실질적인 영향을 줘야 한다.
 healthDelta는 -2부터 1 사이의 정수다. 체력 0 및 게임 종료 판정은 서버가 담당한다.
 반드시 다음 JSON 객체만 반환한다.
@@ -26,6 +30,13 @@ const OPENAI_STORY_INSTRUCTIONS = `${STORY_INSTRUCTIONS.replace(
 )}
 OpenAI 구조화 출력에서는 setFlags를 객체가 아니라 key/value 문자열 객체의 배열로 반환한다.
 플래그 값은 이후 스토리에서 의미를 분명히 해석할 수 있는 짧은 문자열로 작성한다.`;
+
+const ARC_PHASES = Object.freeze([
+  Object.freeze({ id: "setup", label: "발단", goal: "현재 장소에서 해결할 위협이나 목표 하나를 분명히 세운다." }),
+  Object.freeze({ id: "development", label: "전개", goal: "직전 사건의 단서나 위협을 발전시키고 원인과 결과를 연결한다." }),
+  Object.freeze({ id: "crisis", label: "위기", goal: "누적된 위협을 피할 수 없는 문제로 만들되 새 설정을 늘리지 않는다." }),
+  Object.freeze({ id: "payoff", label: "회수", goal: "기존 위협이나 단서 하나를 해결하고 다음 사건의 실마리 하나만 남긴다." })
+]);
 
 const STORY_OUTCOME_SCHEMA = {
   type: "object",
@@ -69,10 +80,11 @@ function createStoryService(options = {}) {
   const apiStyle = options.apiStyle ?? process.env.STORY_API_STYLE ?? "direct";
   const serviceTier = options.serviceTier ?? process.env.STORY_API_SERVICE_TIER ?? "default";
   const reasoningEffort =
-    options.reasoningEffort ?? process.env.STORY_API_REASONING_EFFORT ?? "medium";
+    options.reasoningEffort ?? process.env.STORY_API_REASONING_EFFORT ?? "low";
+  const textVerbosity = options.textVerbosity ?? process.env.STORY_API_TEXT_VERBOSITY ?? "low";
   const maxOutputTokens = toPositiveInteger(
     options.maxOutputTokens ?? process.env.STORY_API_MAX_OUTPUT_TOKENS,
-    1_200
+    900
   );
   const timeoutMs = toPositiveInteger(
     options.timeoutMs ?? process.env.STORY_API_TIMEOUT_MS,
@@ -88,8 +100,10 @@ function createStoryService(options = {}) {
   const configurationError = getConfigurationError({ apiUrl, apiKey, apiModel, apiStyle });
   let lastError = null;
   let lastGeneratedAt = null;
+  let lastLatencyMs = null;
 
   async function generate(context) {
+    const startedAt = Date.now();
     try {
       if (configurationError) throw new Error(configurationError);
       const outcome = apiUrl
@@ -100,6 +114,7 @@ function createStoryService(options = {}) {
             apiStyle,
             serviceTier,
             reasoningEffort,
+            textVerbosity,
             maxOutputTokens,
             timeoutMs,
             temperature,
@@ -110,9 +125,11 @@ function createStoryService(options = {}) {
 
       lastError = null;
       lastGeneratedAt = new Date().toISOString();
+      lastLatencyMs = Date.now() - startedAt;
       return validateOutcome(outcome);
     } catch (error) {
       lastError = error.message;
+      lastLatencyMs = Date.now() - startedAt;
       throw error;
     }
   }
@@ -123,6 +140,8 @@ function createStoryService(options = {}) {
       configured: Boolean(apiUrl) && !configurationError,
       model: apiModel || null,
       serviceTier: apiUrl ? serviceTier : null,
+      reasoningEffort: apiUrl ? reasoningEffort : null,
+      textVerbosity: apiUrl ? textVerbosity : null,
       status: lastError
         ? `error: ${lastError}`
         : configurationError
@@ -130,7 +149,8 @@ function createStoryService(options = {}) {
           : apiUrl
             ? "ready"
             : "local test generator",
-      lastGeneratedAt
+      lastGeneratedAt,
+      lastLatencyMs
     };
   }
 
@@ -144,6 +164,7 @@ async function requestRemoteStory({
   apiStyle,
   serviceTier,
   reasoningEffort,
+  textVerbosity,
   maxOutputTokens,
   timeoutMs,
   temperature,
@@ -161,7 +182,7 @@ async function requestRemoteStory({
   let body;
   if (apiStyle === "openai-responses") {
     if (!apiModel) throw new Error("STORY_API_MODEL is required for openai-responses mode.");
-    const { instruction, ...storyContext } = payload;
+    const { instruction: _instruction, ...storyContext } = payload;
     body = {
       model: apiModel,
       service_tier: serviceTier,
@@ -171,6 +192,7 @@ async function requestRemoteStory({
         { role: "user", content: JSON.stringify(storyContext) }
       ],
       text: {
+        verbosity: textVerbosity,
         format: {
           type: "json_schema",
           name: "story_outcome",
@@ -264,15 +286,41 @@ function buildStoryRequest(context, apiModel = "") {
   return {
     model: apiModel || undefined,
     instruction: STORY_INSTRUCTIONS,
+    storyFrame: storyFrameForTurn(context.state?.turn),
     fixedChoices: choices.map(({ id, label, tone }) => ({ id, label, meaning: tone })),
     currentStory: context.currentStory,
     selectedChoice: context.selectedChoice,
     state: context.state,
-    history: context.history,
+    history: compactHistory(context.history),
     previousResultsForSameSituation: context.previousResults,
     variationNonce: context.variationNonce,
     attempt: context.attempt
   };
+}
+
+function storyFrameForTurn(turn) {
+  const numericTurn = Number.isInteger(Number(turn)) && Number(turn) >= 0 ? Number(turn) : 0;
+  const phase = ARC_PHASES[numericTurn % ARC_PHASES.length];
+  return {
+    genre: "고대 판타지 미로 생존",
+    worldRule: "현실적인 인과와 장소의 연속성을 유지하며 모든 사건은 같은 미로 안에서 벌어진다.",
+    arcPhase: phase.label,
+    phaseGoal: phase.goal
+  };
+}
+
+function compactHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history.map((entry) => ({
+    turn: entry.turn,
+    story: entry.story,
+    selectedChoice: entry.selectedChoice,
+    result: entry.result,
+    nextStory: entry.nextStory,
+    outcomeKey: entry.outcomeKey,
+    effects: entry.effects,
+    healthAfter: entry.healthAfter
+  }));
 }
 
 function parseJsonContent(content) {
@@ -316,7 +364,7 @@ function validateOutcome(input) {
 
 function createLocalOutcome(context, random) {
   const selectedId = context.selectedChoice.id;
-  const candidates = localOutcomes[selectedId] ?? localOutcomes.random;
+  const candidates = localOutcomes[selectedId] ?? localOutcomes.instinct;
   const forbiddenKeys = new Set(context.previousResults.map((item) => item.outcomeKey));
   const available = candidates.filter((item) => {
     return !forbiddenKeys.has(item.outcomeKey) && localOutcomeChangesState(item, context.state);
@@ -359,11 +407,11 @@ const localOutcomes = {
       setFlags: { bleedingScent: true }
     },
     {
-      result: "도움을 청하던 사람은 이미 차갑게 굳어 있었다. 목소리는 시체 아래 켜진 무전기에서 반복되고 있었다.",
-      nextStory: "무전기 너머의 누군가가 이쪽의 위치와 이름을 묻는다.",
-      outcomeKey: "corpse_hides_radio",
+      result: "도움을 청하던 모험가는 이미 숨이 끊어져 있었다. 목소리는 그의 손에 쥔 메아리 룬에서 반복되고 있었다.",
+      nextStory: "메아리 룬이 방금 지나온 석문 너머에서 같은 목소리가 살아 있다고 속삭인다.",
+      outcomeKey: "corpse_hides_echo_rune",
       healthDelta: 0,
-      addItems: ["무전기"],
+      addItems: ["메아리 룬"],
       removeItems: [],
       setFlags: { heardRecordedPlea: true }
     }
@@ -397,7 +445,7 @@ const localOutcomes = {
       setFlags: { frightenedWitness: true }
     }
   ],
-  neutral: [
+  observe: [
     {
       result: "어느 쪽도 고르지 않고 관찰하자 벽의 그림자가 일정한 간격으로 끊긴다는 사실을 알아챘다. 손을 대자 숨겨진 틈이 열렸다.",
       nextStory: "비밀 통로 안에는 최근까지 사용된 야영 흔적이 남아 있다.",
@@ -426,31 +474,31 @@ const localOutcomes = {
       setFlags: { learnedForbiddenName: true }
     }
   ],
-  random: [
+  instinct: [
     {
       result: "눈을 감고 손이 닿는 레버를 당기자 바닥이 회전했다. 중심에서 작은 유리병 하나가 굴러 나왔다.",
       nextStory: "유리병 속 액체가 심장 박동에 맞춰 다른 색으로 변한다.",
-      outcomeKey: "random_lever_reveals_vial",
+      outcomeKey: "instinct_lever_reveals_vial",
       healthDelta: 0,
       addItems: ["색이 변하는 유리병"],
       removeItems: [],
       setFlags: { spunFloor: true }
     },
     {
-      result: "아무 방향이나 뛰어들자 보이지 않던 철사에 발이 걸렸다. 경보음과 함께 통로의 불빛이 붉게 변했다.",
-      nextStory: "붉은 불빛 아래에서 벽에 붙어 있던 형체들이 하나씩 움직인다.",
-      outcomeKey: "random_dash_triggers_alarm",
+      result: "직감대로 옆 통로에 뛰어들자 보이지 않던 마력 실이 끊어졌다. 벽의 경계 룬이 붉게 타오르기 시작했다.",
+      nextStory: "붉은 룬 아래에서 벽에 새겨진 석상들이 하나씩 몸을 떼어 낸다.",
+      outcomeKey: "instinct_dash_triggers_ward",
       healthDelta: -1,
       addItems: [],
       removeItems: [],
-      setFlags: { redAlarm: true }
+      setFlags: { redWard: true }
     },
     {
-      result: "바닥의 돌을 무작정 뒤집자 오래된 식량 꾸러미가 나타났다. 냄새는 수상하지만 한입 먹자 기운이 조금 돌아왔다.",
-      nextStory: "빈 포장지 안쪽에서 누군가 남긴 좌표가 발견된다.",
-      outcomeKey: "random_stone_hides_ration",
+      result: "바닥의 돌을 직감대로 뒤집자 오래된 요정 식량이 나타났다. 한입 먹자 기운이 돌아오고 포장 안쪽의 룬 순서가 드러났다.",
+      nextStory: "앞의 석문 네 개에는 방금 본 룬이 서로 다른 순서로 새겨져 있다.",
+      outcomeKey: "instinct_stone_hides_ration",
       healthDelta: 1,
-      addItems: ["수상한 좌표"],
+      addItems: ["석문의 룬 순서"],
       removeItems: [],
       setFlags: { ateOldRation: true }
     }
@@ -518,12 +566,15 @@ function clamp(value, min, max) {
 }
 
 module.exports = {
+  ARC_PHASES,
   OPENAI_STORY_INSTRUCTIONS,
   STORY_INSTRUCTIONS,
   STORY_OUTCOME_SCHEMA,
   buildStoryRequest,
+  compactHistory,
   createStoryService,
   parseJsonContent,
   parseOpenAIResponse,
+  storyFrameForTurn,
   validateOutcome
 };
