@@ -3,13 +3,13 @@ const fs = require("fs");
 const path = require("path");
 const { choices } = require("./game/constants");
 const { createGameEngine } = require("./game/engine");
-const { createStoryService } = require("./game/story-service");
+const { createRuleStoryService } = require("./game/rule-story-service");
 const { mbtiQuestions } = require("./mbtiQuestions");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
 
-const storyService = createStoryService();
+const storyService = createRuleStoryService();
 const game = createGameEngine({
   storyGenerator: storyService,
   onHealthChange: (health) => {
@@ -47,7 +47,7 @@ function newHome() {
     health: 0,
     maxHealth: 4,
     gameOver: false,
-    scene: "고대 판타지 미로는 당신의 선택을 기억한다. 보드를 콘솔처럼 쥐고, 어떤 방식으로 미로에 들어갈지 고른다.",
+    scene: "평범하게 잠든 뒤 눈을 뜨자 정체불명의 미궁이었다. 미궁 기록창처럼 보이는 화면에서 진행 방식을 고른다.",
     sceneTone: "relic",
     lastChoice: null,
     lastOutcome: null,
@@ -198,7 +198,9 @@ function currentChoices() {
       { id: "mbti", label: "미로 심문실", tone: "20개의 장면으로 성향을 해석한다" }
     ];
   }
-  if (state.mode !== "mbti") return choices;
+  if (state.mode !== "mbti") {
+    return state.gameOver ? choices : state.currentChoices ?? choices;
+  }
   if (state.gameOver) return [];
   return currentMbtiQuestion().options.map((option, index) => ({
     id: `option${index}`,
