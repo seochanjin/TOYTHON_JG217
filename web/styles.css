@@ -110,7 +110,7 @@ h1 {
   padding: 18px;
   display: grid;
   align-content: start;
-  gap: 18px;
+  gap: 20px;
 }
 
 .chapter {
@@ -127,45 +127,25 @@ h1 {
 .resultBlock,
 .eventBlock {
   display: grid;
-  gap: 8px;
-}
-
-.resultBlock span,
-.eventBlock span {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 800;
 }
 
 .resultBlock {
-  padding-left: 12px;
-  border-left: 3px solid var(--accent);
+  padding-bottom: 18px;
+  border-bottom: 1px solid rgba(216, 180, 95, 0.26);
 }
 
 .resultBlock p,
 .eventBlock p {
   margin: 0;
   word-break: keep-all;
-}
-
-.resultBlock p {
-  color: #d7d0c2;
-  font-size: 16px;
-  line-height: 1.55;
+  font-size: clamp(24px, 7vw, 36px);
+  line-height: 1.42;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
 }
 
 .eventBlock {
   min-height: 260px;
-  padding: 18px;
-  border: 1px solid rgba(216, 180, 95, 0.3);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.24);
-}
-
-.eventBlock p {
-  font-size: clamp(24px, 7vw, 36px);
-  line-height: 1.42;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+  align-content: start;
 }
 
 .summary {
