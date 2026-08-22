@@ -93,6 +93,7 @@ function render(payload) {
   mbtiModeButton.classList.toggle("active", state.mode === "mbti");
   chapterEl.textContent = chapterText(state);
   document.body.dataset.tone = state.sceneTone || "neutral";
+  document.body.classList.toggle("mbti-result", state.mode === "mbti" && state.gameOver && Boolean(state.result));
 
   if (shouldAnimate) {
     sceneTextEl.textContent = "";
@@ -135,7 +136,7 @@ function resultText(state) {
   }
   if (state.mode === "mbti") {
     if (state.gameOver && state.result) {
-      return state.result.description;
+      return "";
     }
     return state.turn > 0
       ? state.lastOutcome?.result || formatResult(state.log[0] || "")
@@ -214,6 +215,37 @@ function renderMbtiSummary(state) {
   desc.className = "summaryText";
   desc.textContent = state.result.description;
   summaryEl.append(desc);
+
+  const reasonList = document.createElement("div");
+  reasonList.className = "reasonList";
+  state.result.explanation.forEach((line) => {
+    const item = document.createElement("p");
+    item.textContent = line;
+    reasonList.append(item);
+  });
+  summaryEl.append(reasonList);
+
+  const dimensions = document.createElement("div");
+  dimensions.className = "dimensionList";
+  state.result.dimensions.forEach((dimension) => {
+    const leftTotal = dimension.leftScore + dimension.rightScore || 1;
+    const leftPercent = Math.round((dimension.leftScore / leftTotal) * 100);
+    const item = document.createElement("div");
+    item.className = "dimensionItem";
+    item.innerHTML = `
+      <div class="dimensionHead">
+        <strong>${dimension.left}/${dimension.right}</strong>
+        <span>${dimension.winner} 우세 · ${dimension.margin}점 차</span>
+      </div>
+      <div class="dimensionBar" style="--left:${leftPercent}%">
+        <span>${dimension.left} ${dimension.leftScore}</span>
+        <span>${dimension.right} ${dimension.rightScore}</span>
+      </div>
+      <p>${dimension.winnerMeaning}</p>
+    `;
+    dimensions.append(item);
+  });
+  summaryEl.append(dimensions);
 
   const grid = document.createElement("div");
   grid.className = "summaryGrid";

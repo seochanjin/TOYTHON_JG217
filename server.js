@@ -208,14 +208,45 @@ function currentChoices() {
 }
 
 function mbtiResult(scores) {
-  const type = [
-    scores.E >= scores.I ? "E" : "I",
-    scores.S >= scores.N ? "S" : "N",
-    scores.T >= scores.F ? "T" : "F",
-    scores.J >= scores.P ? "J" : "P"
-  ].join("");
+  const dimensions = [
+    mbtiDimension(scores, "E", "I", "바깥의 단서에 반응", "안쪽의 확신을 우선"),
+    mbtiDimension(scores, "S", "N", "눈앞의 사실을 수집", "숨은 가능성을 추적"),
+    mbtiDimension(scores, "T", "F", "구조와 규칙으로 판단", "감정과 관계를 해석"),
+    mbtiDimension(scores, "J", "P", "순서를 세워 통제", "흐름에 맞춰 전환")
+  ];
+  const type = dimensions.map((dimension) => dimension.winner).join("");
   const [title, description] = mbtiResults[type];
-  return { type, title, description, scores };
+  const strongest = [...dimensions].sort((a, b) => b.margin - a.margin)[0];
+  const close = dimensions.filter((dimension) => dimension.margin <= 1);
+  const explanation = [
+    `총 ${Object.values(scores).reduce((sum, value) => sum + value, 0)}개의 성향 신호 중 ${dimensions.map((dimension) => `${dimension.winner} ${dimension.winnerScore}`).join(", ")} 흐름이 더 강하게 쌓였다.`,
+    `${strongest.winner}/${strongest.loser} 축에서 차이가 가장 컸고, 선택 패턴은 '${strongest.winnerMeaning}' 쪽으로 기울었다.`,
+    close.length > 0
+      ? `${close.map((dimension) => `${dimension.left}/${dimension.right}`).join(", ")} 축은 차이가 작아 상황에 따라 흔들리는 성향으로 기록됐다.`
+      : "네 축 모두 한쪽으로 비교적 분명하게 기울어, 미로는 일관된 반응 패턴으로 판정했다."
+  ];
+  return { type, title, description, scores, dimensions, explanation };
+}
+
+function mbtiDimension(scores, left, right, leftMeaning, rightMeaning) {
+  const leftScore = scores[left];
+  const rightScore = scores[right];
+  const winner = leftScore >= rightScore ? left : right;
+  const loser = winner === left ? right : left;
+  const winnerScore = Math.max(leftScore, rightScore);
+  const loserScore = Math.min(leftScore, rightScore);
+  return {
+    left,
+    right,
+    leftScore,
+    rightScore,
+    winner,
+    loser,
+    winnerScore,
+    loserScore,
+    margin: winnerScore - loserScore,
+    winnerMeaning: winner === left ? leftMeaning : rightMeaning
+  };
 }
 
 function tiedAxes(scores) {
