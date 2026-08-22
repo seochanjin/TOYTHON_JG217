@@ -4,169 +4,295 @@ const path = require("path");
 const { choices } = require("./game/constants");
 const { createGameEngine } = require("./game/engine");
 const { createStoryService } = require("./game/story-service");
+const { mbtiQuestions } = require("./mbtiQuestions");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
-const WEB_ROOT = path.join(__dirname, "web");
 
-function startApp() {
-  const storyService = createStoryService();
-  let bleBridge = null;
-  const game = createGameEngine({
-    storyGenerator: storyService,
-    maxGenerationAttempts: Number(process.env.STORY_API_MAX_ATTEMPTS || 3),
-    onHealthChange(value) {
-      if (bleBridge) bleBridge.writeHealth(value);
+const storyService = createStoryService();
+const game = createGameEngine({
+  storyGenerator: storyService,
+  onHealthChange: (health) => {
+    if (state.mode === "survival") writeBoardHealth(health);
+  }
+});
+
+let state = newHome();
+let bleBridge = null;
+const enqueueInput = createTaskQueue();
+
+const mbtiResults = {
+  ISTJ: ["방패를 든 기록자", "당신은 미로를 감정이 아니라 증거와 순서로 읽는다."],
+  ISFJ: ["촛불을 지키는 수호자", "당신은 위험 속에서도 누군가의 흔적과 온기를 먼저 붙든다."],
+  INFJ: ["안개 속의 예언자", "당신은 장면 뒤에 숨은 의미와 침묵의 방향을 오래 바라본다."],
+  INTJ: ["검은 문장의 설계자", "당신은 미로를 하나의 구조로 보고 출구보다 원리를 먼저 찾는다."],
+  ISTP: ["잠긴 장치의 해체자", "당신은 말보다 구조를 믿고, 필요한 순간에만 손을 뻗는다."],
+  ISFP: ["조용한 감각의 순례자", "당신은 논리보다 분위기와 온도를 따라 미로를 통과한다."],
+  INFP: ["잊힌 이름의 해석자", "당신은 불확실한 장면 속에서도 감정과 가능성을 놓치지 않는다."],
+  INTP: ["거울문 뒤의 사색가", "당신은 당장의 답보다 질문이 생긴 이유를 추적한다."],
+  ESTP: ["틈새를 뛰어넘는 추격자", "당신은 망설임보다 반응을 택하고, 현장에서 답을 만든다."],
+  ESFP: ["등불 아래의 즉흥가", "당신은 무거운 미로도 감각과 순간의 리듬으로 움직인다."],
+  ENFP: ["네 갈래 길의 몽상가", "당신은 닫힌 문보다 열릴 가능성이 있는 문을 먼저 본다."],
+  ENTP: ["규칙을 비트는 장난꾼", "당신은 미로의 말보다 미로가 숨긴 허점을 먼저 의심한다."],
+  ESTJ: ["철문 앞의 지휘관", "당신은 혼란 속에서도 기준을 세우고 길을 정리한다."],
+  ESFJ: ["온기를 나누는 안내자", "당신은 미로 속 관계와 신호를 읽어 함께 버틸 길을 찾는다."],
+  ENFJ: ["목소리를 모으는 예언자", "당신은 타인의 감정과 흐름을 엮어 하나의 방향을 만든다."],
+  ENTJ: ["왕좌 없는 전략가", "당신은 미로를 두려워하기보다 통제할 대상으로 본다."]
+};
+
+function newHome() {
+  return {
+    mode: "home",
+    turn: 0,
+    health: 0,
+    maxHealth: 4,
+    gameOver: false,
+    scene: "미로는 당신의 선택을 기억한다. 보드를 콘솔처럼 쥐고, 어떤 방식으로 미로에 들어갈지 고른다.",
+    sceneTone: "relic",
+    lastChoice: null,
+    lastOutcome: null,
+    log: ["생존 모드 또는 미로 심문실을 선택한다."],
+    traits: {
+      positive: 0,
+      negative: 0,
+      neutral: 0,
+      random: 0
     }
-  });
-  const enqueue = createTaskQueue();
+  };
+}
 
-  function responsePayload(state = game.getState()) {
-    return {
-      state,
-      choices,
-      ble: bleStatus(bleBridge),
-      story: storyService.getStatus()
-    };
+function survivalState(engineState, lastOutcome = null) {
+  return {
+    ...engineState,
+    mode: "survival",
+    sceneTone: engineState.gameOver ? "dark" : toneForScene(engineState.scene),
+    lastOutcome
+  };
+}
+
+function newGame() {
+  return survivalState(game.reset());
+}
+
+function newMbtiGame() {
+  const picked = shuffle(mbtiQuestions);
+  const firstSet = picked.slice(0, 20);
+  const reserveSet = picked.slice(20);
+  return {
+    mode: "mbti",
+    turn: 0,
+    health: 4,
+    maxHealth: 4,
+    gameOver: false,
+    questionIds: firstSet.map((question) => question.id),
+    reserveQuestionIds: reserveSet.map((question) => question.id),
+    baseQuestionCount: 20,
+    maxQuestionCount: 25,
+    questionIndex: 0,
+    scores: { E: 0, I: 0, S: 0, N: 0, T: 0, F: 0, J: 0, P: 0 },
+    result: null,
+    scene: firstSet[0].text,
+    sceneTone: firstSet[0].tone,
+    lastChoice: null,
+    lastOutcome: null,
+    log: ["미로의 심문실이 열렸다. 정답은 없다. 당신이 무엇을 선택하는지만 남는다."],
+    traits: { positive: 0, negative: 0, neutral: 0, random: 0 }
+  };
+}
+
+async function applyChoice(choiceId, source = "web") {
+  if (state.mode === "home") return applyHomeChoice(choiceId);
+  if (state.mode === "mbti") return applyMbtiChoice(choiceId, source);
+  return applySurvivalChoice(choiceId, source);
+}
+
+function applyHomeChoice(choiceId) {
+  if (choiceId === "survival") {
+    state = newGame();
+    writeBoardHealth(state.health);
+  } else if (choiceId === "mbti") {
+    state = newMbtiGame();
+    writeBoardHealth(mbtiProgressLedCount());
+  }
+  return state;
+}
+
+async function applySurvivalChoice(choiceId, source = "web") {
+  if (state.gameOver) {
+    state = newGame();
+    return state;
   }
 
-  const server = http.createServer(async (req, res) => {
-    const requestUrl = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  const before = game.getState();
+  const engineState = await game.applyChoice(choiceId, source);
+  const healthDelta = engineState.health - before.health;
+  const healed = healthDelta > 0;
+  const damaged = healthDelta < 0;
+  const addedHealthIndex = healed ? engineState.maxHealth - engineState.health : null;
 
-    if (req.method === "GET" && requestUrl.pathname === "/api/state") {
-      json(res, 200, responsePayload());
-      return;
-    }
-
-    if (req.method === "POST" && requestUrl.pathname === "/api/reset") {
-      try {
-        const nextState = await enqueue(() => game.reset());
-        json(res, 200, responsePayload(nextState));
-      } catch (error) {
-        handleApiError(res, error, responsePayload());
-      }
-      return;
-    }
-
-    if (req.method === "POST" && requestUrl.pathname === "/api/input") {
-      try {
-        const payload = await readJsonBody(req);
-        const nextState = await enqueue(() =>
-          game.applyChoice(payload.choice, payload.source || "web")
-        );
-        json(res, 200, responsePayload(nextState));
-      } catch (error) {
-        handleApiError(res, error, responsePayload());
-      }
-      return;
-    }
-
-    serveStatic(requestUrl.pathname, res);
+  state = survivalState(engineState, {
+    success: !damaged,
+    healed,
+    damaged,
+    result: engineState.lastResult || "",
+    healthDelta
   });
 
-  bleBridge = startBleBridge({
-    onChoice(choiceId) {
-      enqueue(() => game.applyChoice(choiceId, "board")).catch((error) => {
-        if (error.code !== "GAME_OVER") console.error(`[ble] choice failed: ${error.message}`);
-      });
-    },
-    getHealth() {
-      return game.getState().health;
-    }
+  if (healed) writeBoardEffect(16 + addedHealthIndex);
+  return state;
+}
+
+function applyMbtiChoice(choiceId, source = "web") {
+  if (state.gameOver) {
+    state = newMbtiGame();
+  }
+
+  const question = currentMbtiQuestion();
+  const optionIndex = Number(choiceId.replace("option", ""));
+  const option = question?.options[optionIndex];
+  if (!option) return state;
+
+  Object.entries(option.scores).forEach(([axis, value]) => {
+    state.scores[axis] += value;
   });
 
-  server.on("error", (error) => {
-    if (error.code === "EADDRINUSE") {
-      console.error(`[server] Port ${PORT} is already in use. Stop the existing process or set PORT.`);
-    } else {
-      console.error(`[server] Failed to listen on ${HOST}:${PORT}: ${error.message}`);
-    }
-    process.exitCode = 1;
-  });
+  state.turn += 1;
+  state.lastChoice = { id: choiceId, label: option.label, source };
+  state.lastOutcome = { success: true, healed: false, damaged: false, result: "미로가 당신의 선택을 기록했다." };
+  state.log = [`${state.turn}문항: ${option.label}`, ...state.log].slice(0, 8);
+  state.questionIndex += 1;
 
-  server.listen(PORT, HOST, () => {
-    const storyMode = storyService.getStatus().mode;
-    console.log(`TOYTHON server listening on http://${HOST}:${PORT}`);
-    console.log(`[story] ${storyMode === "remote" ? "remote API" : "local test generator"}`);
-  });
+  if (shouldExtendMbti()) {
+    const nextId = state.reserveQuestionIds.shift();
+    state.questionIds.push(nextId);
+    const nextQuestion = currentMbtiQuestion();
+    state.scene = nextQuestion.text;
+    state.sceneTone = nextQuestion.tone;
+    state.log = [`추가 문항 개방: ${tiedAxes(state.scores).join(", ")}`, ...state.log].slice(0, 8);
+    state.lastOutcome = { success: true, healed: false, damaged: false, result: "미로가 아직 침묵하지 않았다." };
+  } else if (state.questionIndex >= state.questionIds.length) {
+    state.gameOver = true;
+    state.result = mbtiResult(state.scores);
+    state.scene = `${state.result.type} - ${state.result.title}`;
+    state.sceneTone = "relic";
+    state.log = [`결과 도출: ${state.result.type} ${state.result.title}`, ...state.log].slice(0, 8);
+  } else {
+    const nextQuestion = currentMbtiQuestion();
+    state.scene = nextQuestion.text;
+    state.sceneTone = nextQuestion.tone;
+  }
 
-  return server;
+  writeBoardHealth(mbtiProgressLedCount());
+  return state;
+}
+
+function currentMbtiQuestion() {
+  const id = state.questionIds[state.questionIndex];
+  return mbtiQuestions.find((question) => question.id === id);
+}
+
+function currentChoices() {
+  if (state.mode === "home") {
+    return [
+      { id: "survival", label: "생존 모드", tone: "체력이 다하기 전까지 오래 버틴다" },
+      { id: "mbti", label: "미로 심문실", tone: "20개의 장면으로 성향을 해석한다" }
+    ];
+  }
+  if (state.mode !== "mbti") return choices;
+  if (state.gameOver) return [];
+  return currentMbtiQuestion().options.map((option, index) => ({
+    id: `option${index}`,
+    label: option.label,
+    tone: ""
+  }));
+}
+
+function mbtiResult(scores) {
+  const type = [
+    scores.E >= scores.I ? "E" : "I",
+    scores.S >= scores.N ? "S" : "N",
+    scores.T >= scores.F ? "T" : "F",
+    scores.J >= scores.P ? "J" : "P"
+  ].join("");
+  const [title, description] = mbtiResults[type];
+  return { type, title, description, scores };
+}
+
+function tiedAxes(scores) {
+  return [
+    scores.E === scores.I ? "E/I" : null,
+    scores.S === scores.N ? "S/N" : null,
+    scores.T === scores.F ? "T/F" : null,
+    scores.J === scores.P ? "J/P" : null
+  ].filter(Boolean);
+}
+
+function shouldExtendMbti() {
+  return state.questionIndex >= state.baseQuestionCount
+    && state.questionIndex >= state.questionIds.length
+    && state.questionIds.length < state.maxQuestionCount
+    && state.reserveQuestionIds.length > 0
+    && tiedAxes(state.scores).length > 0;
+}
+
+function mbtiProgressLedCount() {
+  return Math.min(4, Math.ceil((state.questionIndex / state.questionIds.length) * 4));
+}
+
+function shuffle(items) {
+  return [...items].sort(() => Math.random() - 0.5);
+}
+
+function toneForScene(scene) {
+  if (scene.includes("푸른") || scene.includes("물") || scene.includes("샘") || scene.includes("유리병")) return "blue";
+  if (scene.includes("손자국") || scene.includes("피") || scene.includes("날카로운") || scene.includes("붉")) return "danger";
+  if (scene.includes("어두운") || scene.includes("조용") || scene.includes("숨") || scene.includes("그림자")) return "dark";
+  if (scene.includes("안내판") || scene.includes("표식") || scene.includes("종소리") || scene.includes("문양")) return "relic";
+  return "neutral";
+}
+
+function storyStatus() {
+  return typeof storyService.getStatus === "function" ? storyService.getStatus() : null;
 }
 
 function createTaskQueue() {
-  let tail = Promise.resolve();
-  return function enqueue(task) {
-    const next = tail.then(task, task);
-    tail = next.catch(() => {});
+  let chain = Promise.resolve();
+  return (task) => {
+    const next = chain.then(task, task);
+    chain = next.catch(() => {});
     return next;
   };
 }
 
-function readJsonBody(req) {
-  return new Promise((resolve, reject) => {
-    let body = "";
-    req.setEncoding("utf8");
-    req.on("data", (chunk) => {
-      body += chunk;
-      if (Buffer.byteLength(body) > 32_768) {
-        reject(apiError("PAYLOAD_TOO_LARGE", "요청 본문이 너무 큽니다.", 413));
-        req.destroy();
-      }
-    });
-    req.on("end", () => {
-      if (!body) {
-        resolve({});
-        return;
-      }
-      try {
-        resolve(JSON.parse(body));
-      } catch (error) {
-        reject(apiError("INVALID_JSON", "올바른 JSON 요청이 아닙니다.", 400));
-      }
-    });
-    req.on("error", reject);
-  });
+function responsePayload() {
+  return {
+    state,
+    choices: currentChoices(),
+    ble: bleStatus(),
+    story: storyStatus()
+  };
 }
 
 function json(res, status, body) {
-  if (res.headersSent || res.destroyed) return;
   const text = JSON.stringify(body);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
-    "content-length": Buffer.byteLength(text),
-    "cache-control": "no-store"
+    "content-length": Buffer.byteLength(text)
   });
   res.end(text);
 }
 
-function handleApiError(res, error, payload) {
-  const status = error.statusCode || 500;
-  if (status >= 500) console.error(`[api] ${error.stack || error.message}`);
-  json(res, status, {
-    error: error.message || "서버 오류가 발생했습니다.",
-    code: error.code || "INTERNAL_ERROR",
-    ...payload
-  });
-}
-
-function apiError(code, message, statusCode) {
-  const error = new Error(message);
-  error.code = code;
-  error.statusCode = statusCode;
-  return error;
-}
-
-function serveStatic(urlPath, res) {
-  const relativePath = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
-  const filePath = path.resolve(WEB_ROOT, relativePath);
-  if (filePath !== WEB_ROOT && !filePath.startsWith(`${WEB_ROOT}${path.sep}`)) {
+function serveStatic(req, res) {
+  const urlPath = req.url === "/" ? "/index.html" : req.url;
+  const filePath = path.join(__dirname, "web", path.normalize(urlPath).replace(/^(\.\.[/\\])+/, ""));
+  if (!filePath.startsWith(path.join(__dirname, "web"))) {
     res.writeHead(403);
     res.end("Forbidden");
     return;
   }
 
-  fs.readFile(filePath, (error, data) => {
-    if (error) {
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
       res.writeHead(404);
       res.end("Not found");
       return;
@@ -179,24 +305,85 @@ function serveStatic(urlPath, res) {
       ".js": "application/javascript; charset=utf-8"
     }[ext] || "application/octet-stream";
 
-    res.writeHead(200, {
-      "content-type": type,
-      "cache-control": "no-cache"
-    });
+    res.writeHead(200, { "content-type": type });
     res.end(data);
   });
 }
 
-function bleStatus(bleBridge) {
+const server = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/api/state") {
+    json(res, 200, responsePayload());
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/api/reset") {
+    if (state.mode === "mbti") state = newMbtiGame();
+    else if (state.mode === "survival") state = newGame();
+    else state = newHome();
+    writeBoardHealth(state.mode === "mbti" ? mbtiProgressLedCount() : state.health);
+    json(res, 200, responsePayload());
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/api/mode") {
+    readJsonBody(req, res, (payload) => {
+      if (payload.mode === "mbti") state = newMbtiGame();
+      else if (payload.mode === "survival") state = newGame();
+      else state = newHome();
+      writeBoardHealth(state.mode === "mbti" ? mbtiProgressLedCount() : state.health);
+      json(res, 200, responsePayload());
+    });
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/api/input") {
+    readJsonBody(req, res, async (payload) => {
+      try {
+        await enqueueInput(() => applyChoice(payload.choice, payload.source || "web"));
+        json(res, 200, responsePayload());
+      } catch (err) {
+        const status = Number.isInteger(err.status) ? err.status : 500;
+        json(res, status, { error: err.message, code: err.code || "INPUT_FAILED", ...responsePayload() });
+      }
+    });
+    return;
+  }
+
+  serveStatic(req, res);
+});
+
+function readJsonBody(req, res, onBody) {
+  let body = "";
+  req.on("data", (chunk) => {
+    body += chunk;
+  });
+  req.on("end", () => {
+    try {
+      onBody(body ? JSON.parse(body) : {});
+    } catch (err) {
+      json(res, 400, { error: "Invalid JSON" });
+    }
+  });
+}
+
+function bleStatus() {
   if (!bleBridge) return { enabled: false, status: "BLE library not installed" };
   return bleBridge.getStatus();
 }
 
-function startBleBridge({ onChoice, getHealth }) {
+function writeBoardHealth(value = state.health) {
+  if (bleBridge) bleBridge.writeHealth(value);
+}
+
+function writeBoardEffect(value) {
+  if (bleBridge) bleBridge.writeEffect(value);
+}
+
+function startBleBridge() {
   let noble;
   try {
     noble = require("@abandonware/noble");
-  } catch (error) {
+  } catch (err) {
     console.log("[ble] @abandonware/noble is not installed. Web controls are still available.");
     return null;
   }
@@ -204,19 +391,16 @@ function startBleBridge({ onChoice, getHealth }) {
   const SERVICE_UUID = "7a4a00012d2d4d5a9c7a217000000001";
   const BUTTON_UUID = "7a4a00022d2d4d5a9c7a217000000001";
   const HEALTH_UUID = "7a4a00032d2d4d5a9c7a217000000001";
+  const EFFECT_UUID = "7a4a00042d2d4d5a9c7a217000000001";
   const boardName = "TOYTHON-NU40";
   let status = "waiting for Bluetooth";
   let healthChar = null;
+  let effectChar = null;
   let lastMask = 0;
 
   function scan() {
     status = "scanning";
     noble.startScanning([], false);
-  }
-
-  function writeHealth(value) {
-    if (!healthChar) return;
-    healthChar.write(Buffer.from([clamp(value, 0, 4)]), false, () => {});
   }
 
   noble.on("stateChange", (stateName) => {
@@ -242,16 +426,18 @@ function startBleBridge({ onChoice, getHealth }) {
       peripheral.once("disconnect", () => {
         status = "disconnected";
         healthChar = null;
+        effectChar = null;
         setTimeout(scan, 1000);
       });
 
       const result = await peripheral.discoverSomeServicesAndCharacteristicsAsync(
         [SERVICE_UUID],
-        [BUTTON_UUID, HEALTH_UUID]
+        [BUTTON_UUID, HEALTH_UUID, EFFECT_UUID]
       );
 
       const buttonChar = result.characteristics.find((char) => char.uuid === BUTTON_UUID);
       healthChar = result.characteristics.find((char) => char.uuid === HEALTH_UUID);
+      effectChar = result.characteristics.find((char) => char.uuid === EFFECT_UUID);
 
       if (buttonChar) {
         buttonChar.on("data", (data) => {
@@ -259,17 +445,22 @@ function startBleBridge({ onChoice, getHealth }) {
           const pressed = mask & ~lastMask;
           lastMask = mask;
           const index = [1, 2, 4, 8].findIndex((bit) => pressed & bit);
-          if (index >= 0) onChoice(choices[index].id);
+          const activeChoices = currentChoices();
+          if (index >= 0 && activeChoices[index]) {
+            enqueueInput(() => applyChoice(activeChoices[index].id, "board")).catch((err) => {
+              console.error(`[ble] input failed: ${err.message}`);
+            });
+          }
         });
         await buttonChar.subscribeAsync();
       }
 
-      writeHealth(getHealth());
-    } catch (error) {
-      status = `error: ${error.message}`;
+      writeBoardHealth(state.mode === "mbti" ? mbtiProgressLedCount() : state.health);
+    } catch (err) {
+      status = `error: ${err.message}`;
       try {
         await peripheral.disconnectAsync();
-      } catch (disconnectError) {
+      } catch (disconnectErr) {
         // Ignore disconnect cleanup errors.
       }
       setTimeout(scan, 1000);
@@ -280,17 +471,26 @@ function startBleBridge({ onChoice, getHealth }) {
     getStatus() {
       return { enabled: true, status };
     },
-    writeHealth
+    writeHealth(value) {
+      if (!healthChar) return;
+      healthChar.write(Buffer.from([Math.max(0, Math.min(4, value))]), false, () => {});
+    },
+    writeEffect(value) {
+      if (!effectChar) return;
+      effectChar.write(Buffer.from([Math.max(0, Math.min(255, value))]), false, () => {});
+    }
   };
 }
 
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
+if (require.main === module) {
+  bleBridge = startBleBridge();
 
-if (require.main === module) startApp();
+  server.listen(PORT, HOST, () => {
+    console.log(`TOYTHON server listening on http://${HOST}:${PORT}`);
+  });
+}
 
 module.exports = {
   createTaskQueue,
-  startApp
+  server
 };

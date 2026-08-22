@@ -11,41 +11,28 @@
       <header class="topbar">
         <div>
           <p class="eyebrow">TOYTHON / NU40 DK</p>
-          <h1>미로 생존 기록</h1>
+          <h1 id="title">미로 판정 기록</h1>
         </div>
-        <button id="resetButton" class="iconButton" type="button" aria-label="새 게임">↻</button>
+        <div class="topActions">
+          <button id="survivalModeButton" class="modeButton" type="button">생존</button>
+          <button id="mbtiModeButton" class="modeButton" type="button">MBTI</button>
+          <button id="resetButton" class="iconButton" type="button" aria-label="새 게임">↻</button>
+        </div>
       </header>
 
-      <section class="status" aria-label="상태">
-        <div class="turn">
-          <span>TURN</span>
-          <strong id="turn">0</strong>
-        </div>
-        <div class="health" id="health" aria-label="체력"></div>
-      </section>
+      <div class="gameLayout">
+        <section class="stage" aria-label="장면">
+          <div class="stageFrame">
+            <span class="chapter" id="chapter">TURN 0</span>
+            <p class="resultLine" id="resultLine"></p>
+            <p class="sceneText" id="sceneText"></p>
+          </div>
+        </section>
 
-      <section class="scene">
-        <p id="sceneText"></p>
-      </section>
+        <section class="summary" id="summary" aria-label="최종 통계"></section>
+      </div>
 
-      <section class="result" id="resultPanel" hidden aria-live="polite">
-        <span>직전 선택의 결과</span>
-        <p id="resultText"></p>
-      </section>
-
-      <section class="controls" id="controls" aria-label="선택 입력"></section>
-
-      <section class="meta">
-        <div class="connectionStatus">
-          <p id="storyStatus">스토리 생성기 확인 중</p>
-          <p id="bleStatus">BLE 확인 중</p>
-        </div>
-        <p class="errorMessage" id="errorMessage" hidden></p>
-        <div class="inventory" id="inventory" aria-label="아이템"></div>
-        <div class="traits" id="traits"></div>
-      </section>
-
-      <section class="log" id="log" aria-label="기록"></section>
+      <section class="controls" id="controls" aria-label="판정 입력"></section>
     </main>
 
     <script src="/app.js"></script>
