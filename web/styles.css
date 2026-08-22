@@ -104,6 +104,12 @@ button {
   gap: 12px;
 }
 
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .eyebrow {
   margin: 0 0 2px;
   color: var(--accent);
@@ -125,6 +131,23 @@ h1 {
   background: rgba(23, 25, 29, 0.92);
   color: var(--text);
   font-size: 24px;
+}
+
+.modeButton {
+  min-width: 48px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(23, 25, 29, 0.78);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.modeButton.active {
+  border-color: rgba(216, 180, 95, 0.72);
+  color: var(--accent);
+  background: rgba(216, 180, 95, 0.12);
 }
 
 .gameLayout {
@@ -245,6 +268,13 @@ body.outcome-damage .eventBlock p {
   margin: 0;
   color: var(--accent);
   font-size: 17px;
+}
+
+.summaryText {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .summaryGrid {

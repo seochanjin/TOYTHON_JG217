@@ -1,9 +1,12 @@
+const titleEl = document.querySelector("#title");
 const chapterEl = document.querySelector("#chapter");
 const sceneTextEl = document.querySelector("#sceneText");
 const resultLineEl = document.querySelector("#resultLine");
 const controlsEl = document.querySelector("#controls");
 const summaryEl = document.querySelector("#summary");
 const resetButton = document.querySelector("#resetButton");
+const survivalModeButton = document.querySelector("#survivalModeButton");
+const mbtiModeButton = document.querySelector("#mbtiModeButton");
 
 let knownChoices = [];
 let isSending = false;
@@ -44,13 +47,31 @@ async function resetGame() {
   render(await res.json());
 }
 
+async function setMode(mode) {
+  const res = await fetch("/api/mode", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode })
+  });
+  lastTurn = -1;
+  lastScene = "";
+  render(await res.json());
+}
+
 function render(payload) {
   const { state, choices } = payload;
   const shouldAnimate = state.turn !== lastTurn || state.scene !== lastScene;
   lastTurn = state.turn;
   lastScene = state.scene;
 
-  chapterEl.textContent = `TURN ${state.turn}`;
+  titleEl.textContent = state.mode === "home"
+    ? "TOYTHON"
+    : state.mode === "mbti"
+      ? "미로 심문실"
+      : "미로 판정 기록";
+  survivalModeButton.classList.toggle("active", state.mode === "survival");
+  mbtiModeButton.classList.toggle("active", state.mode === "mbti");
+  chapterEl.textContent = chapterText(state);
   document.body.dataset.tone = state.sceneTone || "neutral";
   if (shouldAnimate) {
     sceneTextEl.textContent = "";
@@ -75,13 +96,36 @@ function render(payload) {
 }
 
 function resultText(state) {
+  if (state.mode === "home") {
+    return "보드 버튼 1은 생존 모드, 버튼 2는 미로 심문실을 시작한다.";
+  }
+  if (state.mode === "mbti") {
+    if (state.gameOver && state.result) {
+      return state.result.description;
+    }
+    return state.turn > 0
+      ? state.lastOutcome?.result || formatResult(state.log[0] || "")
+      : "각 장면에는 정답이 없다. 당신이 어떤 선택을 남기는지만 기록된다.";
+  }
   return state.turn > 0
     ? formatResult(state.log[0] || "")
     : "아직 이전 선택이 없다. 첫 사건의 성격을 판정한다.";
 }
 
+function chapterText(state) {
+  if (state.mode === "home") return "ENTRY";
+  if (state.mode === "mbti") {
+    const total = state.questionIds?.length || 20;
+    const current = state.gameOver ? total : Math.min(state.questionIndex + 1, total);
+    return `QUESTION ${current} / ${total}`;
+  }
+  return `TURN ${state.turn}`;
+}
+
 function formatResult(logLine) {
-  return logLine.replace(/^\d+턴:\s*.+?\s*-\s*/, "");
+  return logLine
+    .replace(/^\d+턴:\s*.+?\s*-\s*/, "")
+    .replace(/^\d+문항:\s*/, "방금 선택: ");
 }
 
 function playOutcomeEffect(state) {
@@ -106,6 +150,11 @@ function renderSummary(state, choices) {
   summaryEl.classList.toggle("visible", state.gameOver);
   if (!state.gameOver) return;
 
+  if (state.mode === "mbti" && state.result) {
+    renderMbtiSummary(state);
+    return;
+  }
+
   const title = document.createElement("h2");
   title.textContent = `${state.turn}턴 생존`;
   summaryEl.append(title);
@@ -116,6 +165,27 @@ function renderSummary(state, choices) {
     const item = document.createElement("div");
     item.className = "summaryItem";
     item.innerHTML = `<span>${choice.label}</span><strong>${state.traits[choice.id]}</strong>`;
+    grid.append(item);
+  });
+  summaryEl.append(grid);
+}
+
+function renderMbtiSummary(state) {
+  const title = document.createElement("h2");
+  title.textContent = `${state.result.type} - ${state.result.title}`;
+  summaryEl.append(title);
+
+  const desc = document.createElement("p");
+  desc.className = "summaryText";
+  desc.textContent = state.result.description;
+  summaryEl.append(desc);
+
+  const grid = document.createElement("div");
+  grid.className = "summaryGrid";
+  ["E", "I", "S", "N", "T", "F", "J", "P"].forEach((axis) => {
+    const item = document.createElement("div");
+    item.className = "summaryItem";
+    item.innerHTML = `<span>${axis}</span><strong>${state.result.scores[axis]}</strong>`;
     grid.append(item);
   });
   summaryEl.append(grid);
@@ -151,5 +221,7 @@ function typeResult(text, onDone) {
 }
 
 resetButton.addEventListener("click", resetGame);
+survivalModeButton.addEventListener("click", () => setMode("survival"));
+mbtiModeButton.addEventListener("click", () => setMode("mbti"));
 loadState();
 setInterval(loadState, 600);
