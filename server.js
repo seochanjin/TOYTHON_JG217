@@ -97,7 +97,6 @@ function applyChoice(choiceId, source = "web") {
   }
 
   writeBoardHealth();
-  if (damaged) writeBoardEffect(2);
   if (healed) writeBoardEffect(16 + addedHealthIndex);
   return state;
 }

@@ -8,7 +8,6 @@ const uint8_t LED_ON_LEVEL = LOW;
 const uint8_t LED_OFF_LEVEL = HIGH;
 const uint8_t LED_PWM_STEPS = 16;
 const uint8_t LED_BRIGHTNESS_STEPS = 4;
-const uint8_t RED_EFFECT_INDEX = 0;
 
 BLEService gameService("7a4a0001-2d2d-4d5a-9c7a-217000000001");
 BLECharacteristic buttonCharacteristic("7a4a0002-2d2d-4d5a-9c7a-217000000001");
@@ -142,13 +141,7 @@ void effectWriteCallback(uint16_t conn_hdl, BLECharacteristic* chr, uint8_t* dat
   (void) chr;
   if (len == 0) return;
 
-  if (data[0] == 2) {
-    effectMode = 2;
-    effectLedIndex = RED_EFFECT_INDEX;
-    effectTogglesRemaining = 8;
-    lastEffectMs = 0;
-    effectLedOn = false;
-  } else if (data[0] >= 16 && data[0] < 16 + BUTTON_COUNT) {
+  if (data[0] >= 16 && data[0] < 16 + BUTTON_COUNT) {
     effectMode = 1;
     effectLedIndex = data[0] - 16;
     effectTogglesRemaining = 8;
