@@ -1,0 +1,13 @@
+{
+  "name": "toython-jg217",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NU40 DK console-driven text survival game prototype.",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js"
+  },
+  "optionalDependencies": {
+    "@abandonware/noble": "^1.9.2-25"
+  }
+}

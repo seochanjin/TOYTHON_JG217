@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TOYTHON Maze Console</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="screen">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">TOYTHON / NU40 DK</p>
+          <h1>미로 생존 기록</h1>
+        </div>
+        <button id="resetButton" class="iconButton" type="button" aria-label="새 게임">↻</button>
+      </header>
+
+      <section class="status" aria-label="상태">
+        <div class="turn">
+          <span>TURN</span>
+          <strong id="turn">0</strong>
+        </div>
+        <div class="health" id="health" aria-label="체력"></div>
+      </section>
+
+      <section class="scene">
+        <p id="sceneText"></p>
+      </section>
+
+      <section class="controls" id="controls" aria-label="선택 입력"></section>
+
+      <section class="meta">
+        <p id="bleStatus">BLE 확인 중</p>
+        <div class="traits" id="traits"></div>
+      </section>
+
+      <section class="log" id="log" aria-label="기록"></section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
