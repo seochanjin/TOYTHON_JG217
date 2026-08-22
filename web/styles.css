@@ -235,6 +235,7 @@ body[data-tone="relic"] .stage::before {
   padding-bottom: 18px;
   border-bottom: 1px solid rgba(216, 180, 95, 0.26);
   color: #fff8e8;
+  white-space: pre-line;
 }
 
 .sceneText {

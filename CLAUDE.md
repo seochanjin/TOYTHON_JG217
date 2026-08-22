@@ -1,54 +1,74 @@
-# TOYTHON_JG217 — 판타지 미로 API 스토리 서바이벌
+# TOYTHON_JG217 - 현대 판타지 미로 생존 게임
 
-> **프로젝트 지침의 단일 원본(Single Source of Truth)**  
-> 프로젝트 요구사항, 현재 상태, 작업 규칙은 이 파일에서만 관리한다.
-> Codex용 `AGENTS.md`는 이 문서를 읽도록 안내하며 같은 내용을 복사하지 않는다.
+> 프로젝트 요구사항, 현재 상태와 작업 규칙의 단일 원본이다.
 
-플레이어가 `긍정 / 부정 / 관찰 / 직감` 중 하나를 선택하면 스토리 API가 선택 결과와
-다음 상황을 생성하는 고대 판타지 미로 배경의 무한 생존형 텍스트 게임이다. NU40 DK 보드는 선택 입력과 체력 LED
-표시에 사용할 수 있지만, 웹 버튼만으로도 전체 게임을 개발하고 테스트할 수 있다.
+현대 도시가 초자연적인 미로로 접힌 재난 속에서 `돌파 / 회피 / 분석 / 직감` 중 하나를
+선택해 체력이 0이 될 때까지 살아남는 텍스트 게임이다. NU40 DK 보드는 선택 입력과 체력
+LED를 담당하고 스마트폰은 사건과 결과를 표시한다. 웹 버튼만으로도 전체 흐름을 테스트할 수 있다.
 
-## 1. 확정된 게임 규칙
+MBTI 심문실은 생존 모드와 상태 및 규칙을 공유하지 않는 별도 모드다.
 
-- [x] 턴 제한이 없는 생존형으로 진행한다.
-- [x] 별도의 탈출·성공·분기 엔딩을 만들지 않는다.
-- [x] 체력이 0이 될 때만 게임이 종료된다.
-- [x] 선택지는 항상 `1. 긍정 / 2. 부정 / 3. 관찰 / 4. 직감`으로 고정한다.
-- [x] 선택은 행동 성향일 뿐 성공과 실패를 뜻하지 않는다.
-- [x] 모든 사건은 현대·SF 소재가 없는 하나의 고대 판타지 미로 안에서 진행한다.
-- [x] 전체 엔딩은 없지만 4턴 단위 사건은 `발단 → 전개 → 위기 → 회수`로 이어진다.
-- [x] 장소 이동과 새 소재 도입을 제한하고 이전 장소·위협·아이템·플래그를 재사용한다.
-- [x] API가 고정 선택지와 맞지 않는 별도 경로·물건 선택을 요구하지 않는다.
-- [x] 같은 상황에서 같은 선택을 해도 보상, 위험, 반전, 발견 등 다른 결과가 나올 수 있다.
-- [x] 결과와 다음 상황은 API가 생성하고 서버는 상태 적용과 검증만 담당한다.
-- [x] 첫 턴부터 상황·선택지·선택·결과·체력을 전체 이력으로 저장해 매 API 요청에 전달한다.
-- [x] API가 만든 결과는 체력, 아이템 또는 플래그 중 하나 이상에 영향을 줘야 한다.
+## 1. 확정된 생존 규칙
 
-## 2. 현재 구현 상태
+- [x] 턴 제한과 탈출 엔딩 없이 체력이 0이 될 때까지 진행한다.
+- [x] 플레이어는 특별한 영웅이 아니라 갑자기 미로에 갇힌 평범한 당사자다.
+- [x] 익숙한 현대 도시 공간에 초자연적 규칙이 침투한 현대 판타지를 사용한다.
+- [x] 미로는 의지를 가진 적대자로서 플레이어를 관찰하고 죽이려 한다.
+- [x] 미로의 위협은 규칙을 지키며, 판단할 수 있는 단서를 사건에 미리 노출한다.
+- [x] 선택지는 `1. 돌파 / 2. 회피 / 3. 분석 / 4. 직감`으로 고정한다.
+- [x] 어떤 선택도 항상 정답이나 오답이 아니다.
+- [x] 인벤토리와 보유 아이템 시스템은 사용하지 않는다.
+- [x] 음식·약·도구는 발견한 장면에서 즉시 사용하거나 환경 요소로만 취급한다.
+
+## 2. 사건 판정 구조
+
+AI는 플레이어가 다음 버튼을 누르기 전에 아래 내용을 한 번에 생성한다.
+
+1. 다음 사건과 화면에 보여 줄 단서
+2. 사건의 숨은 작동 규칙
+3. 네 대응 각각의 구체 행동과 결과
+
+서버는 사건 문장만 스마트폰에 공개하고 숨은 규칙과 결과표는 메모리에 보관한다. 버튼이
+눌리면 이미 준비된 결과를 적용한 뒤, 그 판정 이력을 전달해 AI가 그다음 사건을 준비한다.
+따라서 AI는 현재 선택을 확인하고 성공·실패를 사후에 바꿀 수 없다.
+
+```text
+다음 사건과 4개 결과 사전 생성
+           ↓
+사건 문장만 화면에 공개
+           ↓
+플레이어가 버튼 선택
+           ↓
+준비된 결과 적용 + 체력/플래그 변경
+           ↓
+판정 이력을 기반으로 다음 사건 생성
+```
+
+다음 사건 생성에 실패하면 현재 선택도 적용하지 않아 같은 상태에서 다시 시도할 수 있다.
+현재 판정으로 체력이 0이 되면 API를 호출하지 않고 즉시 게임을 끝낸다.
+
+## 3. 구현 상태
 
 | 영역 | 파일 | 상태 |
 |---|---|---|
-| NU40 버튼 notify 및 체력 LED 펌웨어 | `firmware/NU40_BLE_Controller/NU40_BLE_Controller.ino` | ✅ 완료·보드 적용 |
-| 고정 선택지 정의 | `game/constants.js` | ✅ 완료 |
-| 무한 생존 상태·전체 이력 엔진 | `game/engine.js` | ✅ 완료 |
-| 체력·아이템·플래그 효과 적용 | `game/engine.js` | ✅ 완료 |
-| 체력 0 종료 및 새 게임 처리 | `game/engine.js` | ✅ 완료 |
-| 동일 이벤트·동일 선택 결과 중복 검사 및 재생성 | `game/engine.js` | ✅ 완료 |
-| 외부 스토리 API 클라이언트와 응답 검증 | `game/story-service.js` | ✅ 완료 |
-| 판타지 미로 세계관·인과 연속성·4턴 사건 프롬프트 | `game/story-service.js` | ✅ 완료 |
-| 전체 이력의 중복 필드 제거 및 간결한 API 전달 | `game/story-service.js` | ✅ 완료 |
-| API 미설정 시 웹 개발용 로컬 생성기 | `game/story-service.js` | ✅ 완료 |
-| 비동기 입력 직렬화 및 HTTP API | `server.js` | ✅ 완료 |
-| 생성 중 중복 클릭 방지·결과·아이템·오류 UI | `web/*` | ✅ 완료 |
-| 자동 테스트 | `test/game-engine.test.js` | ✅ 13개 통과 |
-| OpenAI Responses API·Luna·Standard 설정 | `.env` | ✅ 완료 |
-| Luna 저지연 설정(`reasoning=low`, `verbosity=low`) | `.env` | ✅ 완료 |
-| 실제 OpenAI API 키 입력 | `.env` | ✅ 로컬 설정 확인·Git 제외 |
-| 외부 API 실응답 플레이테스트 | - | ✅ 2턴 스모크 테스트 통과 |
-| 30턴 장기 플레이 및 프롬프트 튜닝 | - | ⏳ 추가 진행 |
-| BLE 네이티브 라이브러리 설치 및 보드 입력 검증 | `@abandonware/noble` | ⏳ 선택 작업 |
+| NU40 버튼 notify 및 체력 LED 펌웨어 | `firmware/NU40_BLE_Controller/NU40_BLE_Controller.ino` | 완료·보드 적용 |
+| 고정 대응과 첫 사전 확정 사건 | `game/constants.js` | 완료 |
+| 숨은 결과표 판정·체력·전체 이력 엔진 | `game/engine.js` | 완료 |
+| 현대 판타지 사건 생성 프롬프트와 응답 검증 | `game/story-service.js` | 완료 |
+| 중복 사건 차단과 최대 3회 재생성 | `game/engine.js` | 완료 |
+| API 미설정 시 로컬 사건 생성기 | `game/story-service.js` | 완료 |
+| 비동기 입력 직렬화와 HTTP API | `server.js` | 완료 |
+| 스마트폰 표시·효과·중복 클릭 방지 | `web/*` | 완료 |
+| MBTI 20~30문항 별도 모드 | `server.js`, `mbtiQuestions.js` | 완료 |
+| 자동 테스트 | `test/game-engine.test.js` | 13개 통과 |
+| OpenAI Responses API 설정 | `.env` | 로컬 설정·Git 제외 |
+| 새 구조 실제 API 플레이테스트 | - | 진행 필요 |
+| 30턴 장기 난이도·반복도 테스트 | - | 진행 필요 |
 
-## 3. 상태와 이력 계약
+## 4. 공개 상태와 이력
+
+숨은 사건 규칙과 네 결과표는 `state`에 넣지 않는다. `/api/state` 응답과 브라우저에서는
+현재 사건 문장만 확인할 수 있다.
 
 ```js
 state = {
@@ -56,15 +76,15 @@ state = {
   health: 4,
   maxHealth: 4,
   gameOver: false,
-  scene: "현재 상황",
+  scene: "플레이어에게 공개된 현재 사건",
   lastChoice: null,
+  lastAction: null,
   lastResult: null,
-  items: [],
   flags: {},
   traits: {
-    positive: 0,
-    negative: 0,
-    observe: 0,
+    breakthrough: 0,
+    evade: 0,
+    analyze: 0,
     instinct: 0
   },
   history: [],
@@ -72,96 +92,76 @@ state = {
 };
 ```
 
-각 턴의 `history` 항목에는 다음 데이터가 들어간다.
-
 ```js
-{
+historyEntry = {
   turn: 1,
-  eventKey: "현재 상황 해시",
-  story: "선택 전 상황",
+  eventId: "station_first_warning",
+  eventType: "pursuit",
+  story: "선택 전에 공개된 사건",
   availableChoices: [
-    { id: "positive", label: "긍정" },
-    { id: "negative", label: "부정" },
-    { id: "observe", label: "관찰" },
+    { id: "breakthrough", label: "돌파" },
+    { id: "evade", label: "회피" },
+    { id: "analyze", label: "분석" },
     { id: "instinct", label: "직감" }
   ],
-  selectedChoice: { id: "positive", label: "긍정" },
-  result: "API가 생성한 결과",
-  nextStory: "API가 생성한 다음 상황",
-  outcomeKey: "결과의 의미를 나타내는 키",
-  effects: {
-    healthDelta: 0,
-    addItems: [],
-    removeItems: [],
-    setFlags: {}
-  },
+  selectedChoice: { id: "analyze", label: "분석" },
+  interpretedAction: "미리 준비되어 있던 구체 행동",
+  result: "미리 준비되어 있던 직접 결과",
+  outcomeKey: "warning_reveals_motion_rule",
+  effects: { healthDelta: 0, setFlags: {} },
   healthAfter: 4,
   source: "web"
-}
+};
 ```
 
-## 4. 스토리 API 계약
+## 5. 스토리 API 계약
 
-서버는 매 턴 다음 정보를 API에 전달한다.
+서버는 다음 사건을 요청할 때 현재 체력·플래그·대응 통계, 전체 판정 이력, 최근 사건 유형,
+중복으로 거부된 사건과 재시도 번호를 전달한다. 현재 눌린 버튼을 별도 입력으로 보내 현재
+결과를 생성하게 하지 않는다. 선택 내용은 이미 확정된 판정 이력에만 존재한다.
 
-- 고정 선택지 네 개와 각 선택의 의미
-- 고대 판타지 미로 세계 규칙과 현재 4턴 사건 단계
-- 현재 상황과 이번에 누른 선택
-- 현재 체력, 아이템, 플래그, 선택 성향
-- 첫 턴부터 지금까지의 전체 `history`
-- 같은 이벤트·같은 선택에서 이전에 나온 결과
-- 반복 생성을 줄이기 위한 매 요청 고유 nonce와 재시도 횟수
-- JSON 응답 규격과 스토리 생성 지침
-
-API는 다음 객체를 반환해야 한다.
+API는 다음 사건 전체를 반환한다.
 
 ```json
 {
-  "result": "이번 선택으로 벌어진 결과",
-  "nextStory": "다음 턴에 마주한 상황",
-  "outcomeKey": "corpse_hides_echo_rune",
-  "healthDelta": 0,
-  "addItems": ["메아리 룬"],
-  "removeItems": [],
-  "setFlags": {
-    "foundCorpse": true
-  }
+  "eventId": "hospital_monitor_echo",
+  "eventType": "anomaly",
+  "hiddenRule": "심전도 화면과 반대 박자로 움직일 때만 감지되지 않는다.",
+  "scene": "응급실의 심전도 모니터가 당신보다 먼저 움직임을 표시한다.",
+  "resolutions": [
+    {
+      "choiceId": "breakthrough",
+      "interpretedAction": "구체 행동",
+      "result": "직접 결과",
+      "outcomeKey": "monitor_catches_runner",
+      "healthDelta": -1,
+      "setFlags": [{ "key": "monitorMarked", "value": "심전도가 움직임을 기억했다" }]
+    }
+  ]
 }
 ```
 
-OpenAI Responses API의 엄격한 구조화 출력에서는 동적 객체 키를 피하기 위해
-`setFlags`를 아래 배열로 받은 뒤 서버가 위 객체 형태로 변환한다.
-
-```json
-"setFlags": [{ "key": "foundCorpse", "value": "true" }]
-```
+`resolutions`에는 `breakthrough`, `evade`, `analyze`, `instinct`가 정확히 한 번씩 있어야 한다.
+OpenAI Responses API의 엄격한 구조화 출력을 위해 `setFlags`는 key/value 배열로 받고,
+서버 내부에서 객체로 변환한다.
 
 검증 규칙:
 
-- `result`, `nextStory`, `outcomeKey`는 비어 있을 수 없다.
-- `healthDelta`는 서버에서 -2~1로 제한한다.
-- 체력·아이템·플래그 변화가 하나도 없는 응답은 거부한다.
-- 현재 상태에 적용했을 때 실질적인 변화가 없는 응답도 거부한다.
-- 같은 이벤트와 같은 선택의 기존 `outcomeKey`, 결과 문장 또는 동일한 효과·다음 상황은 거부한다.
-- 중복이나 잘못된 JSON은 기본 3회까지 다시 생성한다.
-- 모든 시도가 실패하면 해당 턴을 적용하지 않고 웹에 오류를 표시한다.
+- 사건 ID, 유형, 숨은 규칙, 장면과 네 결과는 모두 필수다.
+- 지원 유형은 `trap`, `pursuit`, `survivor`, `anomaly`, `resource`, `maze_intervention`이다.
+- 한 사건에는 피해 결과가 최소 하나, 무피해 또는 회복 결과가 최소 하나 있어야 한다.
+- 네 `choiceId`, `outcomeKey`, 결과 문장은 서로 중복될 수 없다.
+- `healthDelta`는 -2~1 사이의 정수다.
+- 기존 `eventId` 또는 동일한 장면은 거부하고 최대 3회 다시 생성한다.
 
-## 5. 실행 방법
-
-### 로컬 테스트 생성기
-
-외부 API 없이 현재 구현을 바로 테스트할 수 있다.
+## 6. 실행과 설정
 
 ```bash
 npm run dev
 # http://localhost:3000
 ```
 
-화면에 `스토리: 로컬 테스트 생성기`가 표시된다.
-
-### OpenAI API
-
-`.env`는 생성되어 있다. 발급받은 키만 직접 입력한다.
+`.env`는 로컬에만 두며 커밋하지 않는다.
 
 ```dotenv
 OPENAI_API_KEY=발급받은_키
@@ -169,64 +169,32 @@ STORY_API_URL=https://api.openai.com/v1/responses
 STORY_API_MODEL=gpt-5.6-luna
 STORY_API_STYLE=openai-responses
 STORY_API_SERVICE_TIER=default
-STORY_API_REASONING_EFFORT=low
-STORY_API_TEXT_VERBOSITY=low
-STORY_API_MAX_OUTPUT_TOKENS=900
+STORY_API_REASONING_EFFORT=medium
+STORY_API_TEXT_VERBOSITY=medium
+STORY_API_MAX_OUTPUT_TOKENS=2400
 ```
 
-- `openai-responses`: OpenAI Responses API의 엄격한 JSON 스키마 출력
-- `direct`: 4장의 요청/응답 JSON 계약을 그대로 지원하는 전용 API
-- `openai-compatible`: Chat Completions 형식의 호환 API
-- Standard는 `default`, Fast는 `fast`다. 변경 후 서버를 재시작한다.
-- Luna는 5.6 계열의 고용량·비용 효율 모델이며 이전 계열의 nano급에 해당하므로 더 낮은 모델로 바꾸지 않는다.
-- 지연 시간은 먼저 `reasoning=low`, 짧은 출력, 간결한 전체 이력으로 줄이고 부족할 때 Fast를 비교한다.
-
-`.env`와 API 키는 커밋하지 않는다.
-
-### 검사
+API 없이 로컬 사건 생성기를 사용하려면 `STORY_API_URL`을 비운다.
 
 ```bash
 npm run check
 npm test
 ```
 
-## 6. 작업 체크리스트
+## 7. 다음 작업
 
-### 완료
+- [ ] 실제 API로 첫 사건부터 10턴 이상 플레이하며 인과와 재미를 확인한다.
+- [ ] 각 버튼의 안전·피해 비율이 장기적으로 한쪽에 치우치지 않는지 측정한다.
+- [ ] 미로가 반복 대응을 역이용하되 억지 판정처럼 느껴지지 않는지 확인한다.
+- [ ] 장기 이력이 모델 입력 한계를 만들 때만 오래된 이력 요약을 추가한다.
+- [ ] 필요 시 `@abandonware/noble`을 설치해 물리 버튼 통합을 다시 검증한다.
 
-- [x] 기존 랜덤 정답·성공 확률·랜덤 장면 로직 제거
-- [x] 모호했던 `중도 / 랜덤`을 행동이 분명한 `관찰 / 직감`으로 변경
-- [x] 전체 선택 이력 저장 및 API 전달
-- [x] API 결과로 다음 상황 연결
-- [x] 체력·아이템·플래그 누적
-- [x] 체력 0 이외의 엔딩 제거
-- [x] 동일 이벤트·동일 선택 결과 중복 방지
-- [x] 외부 API 오류 시 상태 롤백
-- [x] 웹 버튼만으로 개발 가능한 로컬 모드 제공
-- [x] OpenAI와 `gpt-5.6-luna`를 스토리 모델로 결정
-- [x] Responses API 구조화 출력 연결 구현
-- [x] Standard 모드(`service_tier=default`) 선택
-- [x] 키 입력용 `.env` 생성 및 Git 제외
-- [x] 동료가 병합한 `origin/main`의 MBTI·UI·펌웨어 변경을 현재 브랜치에 반영
-- [x] 생존 모드의 주제를 고대 판타지 미로로 고정
-- [x] 4턴 단위 사건 구조와 장소·인과 연속성 규칙 적용
-- [x] Luna Standard를 유지하고 추론·출력 설정을 저지연 방향으로 조정
-- [x] 실제 Luna API로 관찰→부정 2턴의 판타지 연속성·상태 적용 확인
-- [x] Standard/low 실응답 지연 시간 3.49초·4.22초 측정
-- [x] 동료의 MBTI 모드 시작·첫 선택·다음 문항 HTTP 스모크 테스트 통과
+## 8. 작업 규칙
 
-### 다음 작업
-
-- [ ] 체감 속도가 더 필요하면 같은 장면으로 Standard와 Fast를 비교
-- [ ] 30턴 이상 연속 플레이로 반복도·난이도·토큰 사용량 측정
-- [ ] 필요할 때만 오래된 이력 요약 정책 추가
-- [ ] 필요 시 `@abandonware/noble`을 설치해 물리 버튼 통합 테스트
-
-## 7. 작업 규칙
-
-- API가 스토리와 결과를 창작한다. 코드에 고정 장면 그래프나 엔딩을 추가하지 않는다.
-- 서버는 API 응답을 신뢰하지 않고 항상 스키마와 상태 변화 범위를 검증한다.
-- 전체 이력을 임의로 삭제하거나 요약하지 않는다. 실제 입력량 문제가 확인된 뒤 정책을 바꾼다.
-- 선택지 이름과 순서는 `긍정 / 부정 / 관찰 / 직감`으로 유지한다.
-- 생존 스토리에 현대·산업·SF 소재나 복선 없는 꿈·환각·순간이동을 추가하지 않는다.
-- 완료한 항목은 이 문서에서 `[x]`, 남은 항목은 `[ ]`로 관리한다.
+- AI는 다음 사건과 결과표를 생성하지만 현재 선택의 결과를 사후 변경하지 않는다.
+- 서버는 숨은 규칙과 미선택 결과를 클라이언트에 노출하지 않는다.
+- API 응답은 항상 스키마와 체력 범위를 검증한다.
+- 선택지 이름과 순서는 `돌파 / 회피 / 분석 / 직감`으로 유지한다.
+- 현대 판타지 배경과 적대적 미로의 중심 갈등을 유지한다.
+- 플레이어의 과거·감정·대사나 특별한 능력을 임의로 만들지 않는다.
+- `.env`와 API 키는 커밋하지 않는다.

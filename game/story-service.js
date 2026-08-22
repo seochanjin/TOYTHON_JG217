@@ -1,74 +1,119 @@
 const { choices } = require("./constants");
 
-const STORY_INSTRUCTIONS = `
-당신은 고대 판타지 미로에 갇힌 모험가의 한국어 생존 이야기를 이어 쓰는 게임 마스터다.
-모든 사건은 하나로 이어진 거대한 석조 미로 안에서 벌어진다. 마법, 룬, 괴물, 함정, 유물, 다른 모험가는 허용하지만 카메라, 배터리, 무전기, 열차, 총기, 연구소, 격실 코드 같은 현대·산업·SF 소재는 만들지 않는다.
-꿈, 환각, 기억 왜곡, 순간이동은 이전 이력이나 플래그에 명시적인 복선이 있을 때만 사용한다.
-플레이어는 매 턴 긍정, 부정, 관찰, 직감 중 하나만 선택한다. 긍정은 접근·협력, 부정은 거부·대항, 관찰은 보류·정보 수집, 직감은 근거보다 감각을 따른 행동이다.
-선택은 태도일 뿐 성공이나 실패를 뜻하지 않는다. 같은 선택에서도 보상, 위험, 반전, 발견, 오해 등 서로 다른 결과가 나올 수 있다.
-이번 선택이 현재 상황의 직접적인 원인이 되게 쓰고, 현재 장소를 유지한다. 이동이 필요하면 지나간 통로나 문과 이동 이유를 결과에 명시한다.
-현재 상황 또는 전체 이력의 장소·위협·인물·아이템·플래그 중 하나 이상을 반드시 다시 활용한다. 한 턴에 새 장소·인물·아이템·핵심 단서는 합쳐서 최대 하나만 도입한다.
-요청의 storyFrame.arcPhase에 맞춰 4턴 단위의 작은 사건을 발단→전개→위기→회수로 진행한다. 회수에서는 기존 위협이나 단서를 해결하고 다음 사건의 실마리 하나만 남긴다.
-반복을 피하려고 맥락과 무관한 소재를 추가하지 않는다. 같은 상황과 같은 선택에서 이미 나온 outcomeKey, 사건, 결과를 문장만 바꾸어 재사용하지 않는다.
-결과는 1~2문장, 다음 상황은 즉시 대응할 문제 하나를 담은 1문장으로 간결하게 작성한다. 다음 상황에서 특정 문·경로·물건 중 하나를 직접 고르라고 요구하지 말고, 긍정·부정·관찰·직감 어느 태도로도 대응할 수 있게 쓴다. 전체 게임의 탈출·성공 엔딩은 만들지 않는다.
-매 결과는 healthDelta, 아이템 추가/제거, 플래그 변경 중 하나 이상으로 게임 상태에 실질적인 영향을 줘야 한다.
-healthDelta는 -2부터 1 사이의 정수다. 체력 0 및 게임 종료 판정은 서버가 담당한다.
-반드시 다음 JSON 객체만 반환한다.
-{
-  "result": "이번 선택으로 벌어진 결과",
-  "nextStory": "다음 턴에 마주한 상황",
-  "outcomeKey": "결과의 의미를 나타내는 짧고 고유한 키",
-  "healthDelta": 0,
-  "addItems": [],
-  "removeItems": [],
-  "setFlags": {}
-}`.trim();
-
-const OPENAI_STORY_INSTRUCTIONS = `${STORY_INSTRUCTIONS.replace(
-  '"setFlags": {}',
-  '"setFlags": [{"key": "foundCorpse", "value": "true"}]'
-)}
-OpenAI 구조화 출력에서는 setFlags를 객체가 아니라 key/value 문자열 객체의 배열로 반환한다.
-플래그 값은 이후 스토리에서 의미를 분명히 해석할 수 있는 짧은 문자열로 작성한다.`;
-
-const ARC_PHASES = Object.freeze([
-  Object.freeze({ id: "setup", label: "발단", goal: "현재 장소에서 해결할 위협이나 목표 하나를 분명히 세운다." }),
-  Object.freeze({ id: "development", label: "전개", goal: "직전 사건의 단서나 위협을 발전시키고 원인과 결과를 연결한다." }),
-  Object.freeze({ id: "crisis", label: "위기", goal: "누적된 위협을 피할 수 없는 문제로 만들되 새 설정을 늘리지 않는다." }),
-  Object.freeze({ id: "payoff", label: "회수", goal: "기존 위협이나 단서 하나를 해결하고 다음 사건의 실마리 하나만 남긴다." })
+const EVENT_TYPES = Object.freeze([
+  "trap",
+  "pursuit",
+  "survivor",
+  "anomaly",
+  "resource",
+  "maze_intervention"
 ]);
 
-const STORY_OUTCOME_SCHEMA = {
+const GAME_MASTER_INSTRUCTIONS = `
+# 역할
+당신은 현대 도시 위에 겹쳐진 초자연적 미로의 생존 게임 마스터다. 플레이어가 선택한 뒤 결과를 꾸며내는 소설가가 아니라, 다음 사건의 진실과 네 대응의 결과를 미리 확정하는 공정한 판정자다.
+
+# 세계
+- 배경은 재난 직후의 현대 도시다. 지하철역, 아파트, 편의점, 사무실, 병원, 학교, 지하 주차장, 육교 같은 익숙한 공간이 하나의 거대한 미로로 접혀 있다.
+- 전광판, 재난문자, CCTV, 엘리베이터, 자동문 같은 현대 사물에 룬, 괴이, 저주, 마력 규칙이 침투한다. 특정 기존 작품의 인물·고유명사·설정을 가져오지 않는다.
+- 미로는 의지를 가진 적대자다. 플레이어를 관찰하고 습관을 학습하며 죽이려 하지만, 자신이 만든 규칙과 장면에 드러낸 단서는 지킨다.
+- 플레이어는 선택받은 영웅이나 소설 속 주인공이 아니다. 갑작스러운 재난에 휘말린 평범한 당사자이며 목적은 미로 안에서 한 턴이라도 더 살아남는 것이다.
+
+# 사건 선행 확정
+- 이번 응답에서 다음 scene, hiddenRule, 그리고 돌파·회피·분석·직감의 네 resolutions를 모두 만든다. 이 결과표는 플레이어가 다음 버튼을 누르기 전에 서버에 저장된다.
+- hiddenRule은 이 사건에서 실제로 작동하는 위험의 원리다. 네 결과는 모두 같은 hiddenRule과 scene의 물리적 조건에서 파생되어야 한다.
+- scene에는 플레이어가 hiddenRule을 추측할 수 있는 감각적 단서 하나 이상을 반드시 노출한다. 정답을 직접 말하거나 네 행동을 목록처럼 제시하지 않는다.
+- 적어도 한 대응은 피해를 입고, 적어도 한 대응은 피해 없이 살아남아야 한다. 어떤 대응도 항상 정답이 아니며 최근 history에서 같은 버튼만 계속 안전하거나 계속 위험한 패턴을 반복하지 않는다.
+- result는 선택 뒤 즉시 일어난 사실이다. 선택을 확인한 뒤 새로운 배후 설정을 붙여 판정을 뒤집지 않는다.
+
+# 네 대응
+- 돌파: 위험을 감수하고 위협이나 장애물을 향해 정면으로 움직인다.
+- 회피: 대상과 거리를 벌리고 노출을 줄이며 안전한 틈을 찾는다.
+- 분석: 당장 움직이지 않고 시간과 위험을 감수해 규칙·패턴·단서를 확인한다.
+- 직감: 충분히 검증하지 않고 첫 감각이 가리키는 행동을 즉시 실행한다.
+- interpretedAction은 각 대응이 scene에서 무엇을 했는지 구체적이고 관찰 가능한 한 문장으로 쓴다. 플레이어의 감정, 기억, 대사, 숨은 목적은 만들지 않는다.
+- 네 행동은 서로 실질적으로 달라야 하며, scene에 없는 특별한 능력이나 소지품을 사용하지 않는다.
+
+# 연속성과 압박
+- history의 마지막 result에서 공간과 원인을 이어 다음 scene을 만든다. 이동했다면 통로와 도착 과정이 scene에서 이해되어야 한다.
+- 한 사건에는 즉시 판단해야 할 위협 하나와 단서 하나에 집중한다. 새 장소·인물·괴이·핵심 규칙을 한꺼번에 늘어놓지 않는다.
+- 미로는 플레이어의 반복된 대응 성향(state.traits)을 가끔 역이용할 수 있지만, 함정의 단서는 선택 전에 공정하게 보여준다.
+- flags는 이미 일어난 사실이다. 해결된 위협을 설명 없이 되살리거나 기존 사실과 모순되는 장면을 만들지 않는다.
+- 턴이 쌓일수록 미로가 더 직접적으로 플레이어를 추적하고 공간을 조작하게 하되, 매 턴 세계관 설명이나 거대한 반전을 추가하지 않는다.
+- 인벤토리 시스템은 없다. 음식·약·도구는 발견한 장면에서 즉시 사용하거나 환경 요소로만 다룬다.
+
+# 문체와 상태
+- scene은 2~3문장으로 쓴다. 익숙한 현대 공간, 당장 닥친 위험, 판단에 필요한 이상 징후가 선명해야 한다.
+- interpretedAction은 1문장, result는 1~2문장으로 짧고 물리적으로 쓴다. 모호한 예언, 장황한 독백, 메타 설명을 피한다.
+- healthDelta는 -2부터 1 사이다. 피해나 즉시 회복이 result에 명시된 경우에만 사용한다.
+- setFlags는 이후 사건에서 다시 쓸 가치가 있는 사실만 기록한다. 변화가 없다면 빈 배열로 둔다.
+- 전체 미로 탈출이나 최종 승리 엔딩은 만들지 않는다. 체력 0과 게임 종료는 서버가 판정한다.
+`.trim();
+
+const STORY_INSTRUCTIONS = `${GAME_MASTER_INSTRUCTIONS}
+
+반드시 아래 필드를 모두 가진 JSON 객체 하나만 반환하고 다른 텍스트는 쓰지 않는다.
+- eventId: 사건을 구별하는 짧고 고유한 영문 키
+- eventType: trap, pursuit, survivor, anomaly, resource, maze_intervention 중 하나
+- hiddenRule: 네 결과를 결정하는 사건의 실제 규칙
+- scene: 다음 버튼을 누르기 전에 플레이어에게 보여 줄 상황
+- resolutions: 네 대응의 사전 확정 결과 배열
+  - choiceId: breakthrough, evade, analyze, instinct 중 하나
+  - interpretedAction: 해당 대응의 구체 행동
+  - result: 그 행동 때문에 즉시 벌어진 결과
+  - outcomeKey: 결과를 구별하는 짧고 고유한 영문 키
+  - healthDelta: -2부터 1 사이의 정수
+  - setFlags: 변경할 플래그 객체`;
+
+const OPENAI_STORY_INSTRUCTIONS = `${GAME_MASTER_INSTRUCTIONS}
+
+구조화 출력 스키마의 모든 필드를 의미에 맞게 채운다. resolutions에는 네 choiceId를 정확히 한 번씩 넣는다. setFlags의 key와 value는 이후 턴에서 의미를 분명히 해석할 수 있는 짧은 문자열로 작성한다.`;
+
+const STORY_ENCOUNTER_SCHEMA = {
   type: "object",
   properties: {
-    result: { type: "string" },
-    nextStory: { type: "string" },
-    outcomeKey: { type: "string" },
-    healthDelta: { type: "integer", minimum: -2, maximum: 1 },
-    addItems: { type: "array", items: { type: "string" } },
-    removeItems: { type: "array", items: { type: "string" } },
-    setFlags: {
+    eventId: { type: "string" },
+    eventType: { type: "string", enum: EVENT_TYPES },
+    hiddenRule: { type: "string" },
+    scene: { type: "string" },
+    resolutions: {
       type: "array",
+      minItems: 4,
+      maxItems: 4,
       items: {
         type: "object",
         properties: {
-          key: { type: "string" },
-          value: { type: "string" }
+          choiceId: { type: "string", enum: choices.map((choice) => choice.id) },
+          interpretedAction: { type: "string" },
+          result: { type: "string" },
+          outcomeKey: { type: "string" },
+          healthDelta: { type: "integer", minimum: -2, maximum: 1 },
+          setFlags: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                key: { type: "string" },
+                value: { type: "string" }
+              },
+              required: ["key", "value"],
+              additionalProperties: false
+            }
+          }
         },
-        required: ["key", "value"],
+        required: [
+          "choiceId",
+          "interpretedAction",
+          "result",
+          "outcomeKey",
+          "healthDelta",
+          "setFlags"
+        ],
         additionalProperties: false
       }
     }
   },
-  required: [
-    "result",
-    "nextStory",
-    "outcomeKey",
-    "healthDelta",
-    "addItems",
-    "removeItems",
-    "setFlags"
-  ],
+  required: ["eventId", "eventType", "hiddenRule", "scene", "resolutions"],
   additionalProperties: false
 };
 
@@ -80,11 +125,11 @@ function createStoryService(options = {}) {
   const apiStyle = options.apiStyle ?? process.env.STORY_API_STYLE ?? "direct";
   const serviceTier = options.serviceTier ?? process.env.STORY_API_SERVICE_TIER ?? "default";
   const reasoningEffort =
-    options.reasoningEffort ?? process.env.STORY_API_REASONING_EFFORT ?? "low";
-  const textVerbosity = options.textVerbosity ?? process.env.STORY_API_TEXT_VERBOSITY ?? "low";
+    options.reasoningEffort ?? process.env.STORY_API_REASONING_EFFORT ?? "medium";
+  const textVerbosity = options.textVerbosity ?? process.env.STORY_API_TEXT_VERBOSITY ?? "medium";
   const maxOutputTokens = toPositiveInteger(
     options.maxOutputTokens ?? process.env.STORY_API_MAX_OUTPUT_TOKENS,
-    900
+    2400
   );
   const timeoutMs = toPositiveInteger(
     options.timeoutMs ?? process.env.STORY_API_TIMEOUT_MS,
@@ -106,7 +151,7 @@ function createStoryService(options = {}) {
     const startedAt = Date.now();
     try {
       if (configurationError) throw new Error(configurationError);
-      const outcome = apiUrl
+      const encounter = apiUrl
         ? await requestRemoteStory({
             apiUrl,
             apiKey,
@@ -121,12 +166,12 @@ function createStoryService(options = {}) {
             fetchImpl,
             context
           })
-        : createLocalOutcome(context, random);
+        : createLocalEncounter(context, random);
 
       lastError = null;
       lastGeneratedAt = new Date().toISOString();
       lastLatencyMs = Date.now() - startedAt;
-      return validateOutcome(outcome);
+      return validateEncounter(encounter);
     } catch (error) {
       lastError = error.message;
       lastLatencyMs = Date.now() - startedAt;
@@ -195,9 +240,9 @@ async function requestRemoteStory({
         verbosity: textVerbosity,
         format: {
           type: "json_schema",
-          name: "story_outcome",
+          name: "maze_encounter",
           strict: true,
-          schema: STORY_OUTCOME_SCHEMA
+          schema: STORY_ENCOUNTER_SCHEMA
         }
       },
       max_output_tokens: maxOutputTokens
@@ -248,17 +293,17 @@ async function requestRemoteStory({
     throw new Error("Story API response was not valid JSON.");
   }
 
-  if (apiStyle === "openai-responses") {
-    return parseOpenAIResponse(data);
-  }
+  if (apiStyle === "openai-responses") return parseOpenAIResponse(data);
 
   if (apiStyle === "openai-compatible") {
     const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== "string") throw new Error("Story API response did not contain message content.");
+    if (typeof content !== "string") {
+      throw new Error("Story API response did not contain message content.");
+    }
     return parseJsonContent(content);
   }
 
-  return data.outcome ?? data;
+  return data.encounter ?? data;
 }
 
 function parseOpenAIResponse(data) {
@@ -286,37 +331,62 @@ function buildStoryRequest(context, apiModel = "") {
   return {
     model: apiModel || undefined,
     instruction: STORY_INSTRUCTIONS,
-    storyFrame: storyFrameForTurn(context.state?.turn),
+    storyFrame: storyFrameForState(context.state, context.history),
     fixedChoices: choices.map(({ id, label, tone }) => ({ id, label, meaning: tone })),
-    currentStory: context.currentStory,
-    selectedChoice: context.selectedChoice,
     state: context.state,
     history: compactHistory(context.history),
-    previousResultsForSameSituation: context.previousResults,
+    recentEventTypes: recentEventTypes(context.history),
+    rejectedEncounters: context.rejectedEncounters ?? [],
     variationNonce: context.variationNonce,
     attempt: context.attempt
   };
 }
 
-function storyFrameForTurn(turn) {
-  const numericTurn = Number.isInteger(Number(turn)) && Number(turn) >= 0 ? Number(turn) : 0;
-  const phase = ARC_PHASES[numericTurn % ARC_PHASES.length];
+function storyFrameForState(state = {}, history = []) {
+  const turn = Number.isInteger(Number(state.turn)) ? Number(state.turn) : 0;
+  const health = Number.isFinite(Number(state.health)) ? Number(state.health) : 4;
+  let pressure = "침입";
+  let direction = "현대 공간이 미로로 변했다는 사실을 행동 가능한 위협으로 보여준다.";
+
+  if (health <= 1) {
+    pressure = "처형";
+    direction = "미로가 부상한 플레이어를 직접 사냥한다. 단서는 짧지만 살아남을 길은 남긴다.";
+  } else if (turn >= 7) {
+    pressure = "적응 사냥";
+    direction = "미로가 누적된 선택 습관과 flags를 이용해 익숙한 대응을 흔든다.";
+  } else if (turn >= 3) {
+    pressure = "압박";
+    direction = "이전 결과를 이용해 추격이나 공간 변형을 더 직접적으로 만든다.";
+  }
+
   return {
-    genre: "고대 판타지 미로 생존",
-    worldRule: "현실적인 인과와 장소의 연속성을 유지하며 모든 사건은 같은 미로 안에서 벌어진다.",
-    arcPhase: phase.label,
-    phaseGoal: phase.goal
+    genre: "현대 도시 판타지 생존",
+    worldRule: "도시 전체가 규칙을 가진 적대적 미로로 접혔고, 미로는 플레이어를 죽이려 한다.",
+    pressure,
+    direction,
+    eventPalette: EVENT_TYPES,
+    avoidRecentTypes: recentEventTypes(history)
   };
+}
+
+function recentEventTypes(history) {
+  if (!Array.isArray(history)) return [];
+  return history
+    .slice(-2)
+    .map((entry) => entry.eventType)
+    .filter(Boolean);
 }
 
 function compactHistory(history) {
   if (!Array.isArray(history)) return [];
   return history.map((entry) => ({
     turn: entry.turn,
+    eventId: entry.eventId,
+    eventType: entry.eventType,
     story: entry.story,
     selectedChoice: entry.selectedChoice,
+    interpretedAction: entry.interpretedAction,
     result: entry.result,
-    nextStory: entry.nextStory,
     outcomeKey: entry.outcomeKey,
     effects: entry.effects,
     healthAfter: entry.healthAfter
@@ -335,186 +405,188 @@ function parseJsonContent(content) {
   }
 }
 
-function validateOutcome(input) {
+function validateEncounter(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
-    throw new Error("Story outcome must be a JSON object.");
+    throw new Error("Story encounter must be a JSON object.");
   }
 
+  const eventId = cleanRequiredText(input.eventId, "eventId", 100);
+  const eventType = cleanRequiredText(input.eventType, "eventType", 40);
+  if (!EVENT_TYPES.includes(eventType)) {
+    throw new Error(`Unsupported story eventType: ${eventType}`);
+  }
+  const hiddenRule = cleanRequiredText(input.hiddenRule, "hiddenRule", 500);
+  const scene = cleanRequiredText(input.scene, "scene", 1000);
+  const rawResolutions = Array.isArray(input.resolutions)
+    ? input.resolutions
+    : Object.values(input.resolutions ?? {});
+
+  if (rawResolutions.length !== choices.length) {
+    throw new Error("Story encounter must provide exactly four resolutions.");
+  }
+
+  const resolutions = {};
+  const outcomeKeys = new Set();
+  const results = new Set();
+  rawResolutions.forEach((rawResolution) => {
+    const resolution = validateResolution(rawResolution);
+    if (!choices.some((choice) => choice.id === resolution.choiceId)) {
+      throw new Error(`Unknown resolution choiceId: ${resolution.choiceId}`);
+    }
+    if (resolutions[resolution.choiceId]) {
+      throw new Error(`Duplicate resolution choiceId: ${resolution.choiceId}`);
+    }
+    if (outcomeKeys.has(normalizeText(resolution.outcomeKey))) {
+      throw new Error("Story encounter outcomeKey values must be unique.");
+    }
+    if (results.has(normalizeText(resolution.result))) {
+      throw new Error("Story encounter results must be meaningfully different.");
+    }
+    resolutions[resolution.choiceId] = resolution;
+    outcomeKeys.add(normalizeText(resolution.outcomeKey));
+    results.add(normalizeText(resolution.result));
+  });
+
+  const missingChoice = choices.find((choice) => !resolutions[choice.id]);
+  if (missingChoice) {
+    throw new Error(`Story encounter is missing the ${missingChoice.id} resolution.`);
+  }
+
+  const healthDeltas = Object.values(resolutions).map((resolution) => resolution.healthDelta);
+  if (!healthDeltas.some((delta) => delta < 0)) {
+    throw new Error("Story encounter must include at least one damaging resolution.");
+  }
+  if (!healthDeltas.some((delta) => delta >= 0)) {
+    throw new Error("Story encounter must include at least one non-damaging resolution.");
+  }
+
+  return { eventId, eventType, hiddenRule, scene, resolutions };
+}
+
+function validateResolution(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("Story resolution must be a JSON object.");
+  }
+
+  const choiceId = cleanRequiredText(input.choiceId, "choiceId", 40);
+  const interpretedAction = cleanRequiredText(input.interpretedAction, "interpretedAction", 300);
   const result = cleanRequiredText(input.result, "result", 700);
-  const nextStory = cleanRequiredText(input.nextStory, "nextStory", 500);
   const outcomeKey = cleanRequiredText(input.outcomeKey, "outcomeKey", 100);
   const rawHealthDelta = Number(input.healthDelta ?? 0);
-  if (!Number.isFinite(rawHealthDelta)) throw new Error("Story outcome healthDelta must be a number.");
-  const healthDelta = clamp(Math.trunc(rawHealthDelta), -2, 1);
-  const addItems = cleanStringArray(input.addItems);
-  const removeItems = cleanStringArray(input.removeItems);
-  const setFlags = cleanFlags(input.setFlags);
-
-  if (
-    healthDelta === 0 &&
-    addItems.length === 0 &&
-    removeItems.length === 0 &&
-    Object.keys(setFlags).length === 0
-  ) {
-    throw new Error("Story outcome must change health, items, or flags.");
+  if (!Number.isFinite(rawHealthDelta)) {
+    throw new Error("Story resolution healthDelta must be a number.");
+  }
+  const healthDelta = Math.trunc(rawHealthDelta);
+  if (healthDelta < -2 || healthDelta > 1) {
+    throw new Error("Story resolution healthDelta must be between -2 and 1.");
   }
 
-  return { result, nextStory, outcomeKey, healthDelta, addItems, removeItems, setFlags };
+  return {
+    choiceId,
+    interpretedAction,
+    result,
+    outcomeKey,
+    healthDelta,
+    setFlags: cleanFlags(input.setFlags)
+  };
 }
 
-function createLocalOutcome(context, random) {
-  const selectedId = context.selectedChoice.id;
-  const candidates = localOutcomes[selectedId] ?? localOutcomes.instinct;
-  const forbiddenKeys = new Set(context.previousResults.map((item) => item.outcomeKey));
-  const available = candidates.filter((item) => {
-    return !forbiddenKeys.has(item.outcomeKey) && localOutcomeChangesState(item, context.state);
-  });
-  const pool = available.length > 0 ? available : candidates;
+function createLocalEncounter(context, random) {
+  const usedIds = new Set((context.history ?? []).map((entry) => entry.eventId));
+  const available = localEncounters.filter((encounter) => !usedIds.has(encounter.eventId));
+  const pool = available.length > 0 ? available : localEncounters;
   const picked = pool[Math.floor(random() * pool.length)] ?? pool[0];
-  return typeof picked === "function" ? picked(context) : { ...picked };
+  return structuredClone(picked);
 }
 
-function localOutcomeChangesState(outcome, state) {
-  if (typeof outcome === "function") return true;
-  const nextHealth = clamp(state.health + outcome.healthDelta, 0, state.maxHealth);
-  if (nextHealth !== state.health) return true;
-  const items = new Set(state.items);
-  if (outcome.addItems.some((item) => !items.has(item))) return true;
-  if (outcome.removeItems.some((item) => items.has(item))) return true;
-  return Object.entries(outcome.setFlags).some(([key, value]) => {
-    return !Object.prototype.hasOwnProperty.call(state.flags, key) || !Object.is(state.flags[key], value);
-  });
-}
-
-const localOutcomes = {
-  positive: [
-    {
-      result: "먼저 손을 내밀자 낯선 생존자가 경계를 풀었다. 그는 답례로 벽 틈에서 발견한 낡은 지도를 건넸다.",
-      nextStory: "지도에 없던 갈림길에서 두 방향 모두 사람의 발자국이 이어진다.",
-      outcomeKey: "stranger_gives_old_map",
-      healthDelta: 0,
-      addItems: ["낡은 지도"],
-      removeItems: [],
-      setFlags: { trustedStranger: true }
-    },
-    {
-      result: "망설임 없이 다가간 순간 숨어 있던 존재가 옆구리를 긁고 달아났다. 상처는 깊지 않지만 피 냄새가 복도에 번진다.",
-      nextStory: "어둠 속 여러 발소리가 피 냄새를 따라 가까워진다.",
-      outcomeKey: "approach_triggers_ambush",
-      healthDelta: -1,
-      addItems: [],
-      removeItems: [],
-      setFlags: { bleedingScent: true }
-    },
-    {
-      result: "도움을 청하던 모험가는 이미 숨이 끊어져 있었다. 목소리는 그의 손에 쥔 메아리 룬에서 반복되고 있었다.",
-      nextStory: "메아리 룬이 방금 지나온 석문 너머에서 같은 목소리가 살아 있다고 속삭인다.",
-      outcomeKey: "corpse_hides_echo_rune",
-      healthDelta: 0,
-      addItems: ["메아리 룬"],
-      removeItems: [],
-      setFlags: { heardRecordedPlea: true }
-    }
-  ],
-  negative: [
-    {
-      result: "위험을 의심해 멈춰 서자 바로 앞 바닥이 무너졌다. 함정을 피했지만 돌아가는 길에 낯선 표시가 남아 있다.",
-      nextStory: "표시는 방금 전에는 없던 좁은 철문을 가리키고 있다.",
-      outcomeKey: "suspicion_reveals_floor_trap",
-      healthDelta: 0,
-      addItems: [],
-      removeItems: [],
-      setFlags: { foundFloorTrap: true }
-    },
-    {
-      result: "제안을 단호히 거절하자 상대는 미소를 거두고 호루라기를 불었다. 멀리서 같은 신호가 연달아 돌아온다.",
-      nextStory: "막혀 있던 문들이 하나씩 열리며 누군가 포위망을 좁힌다.",
-      outcomeKey: "rejection_signals_hunters",
-      healthDelta: -1,
-      addItems: [],
-      removeItems: [],
-      setFlags: { huntersAlerted: true }
-    },
-    {
-      result: "상대를 몰아붙이자 그는 달아나며 작은 열쇠를 떨어뜨렸다. 열쇠에는 현재 방과 같은 문양이 새겨져 있다.",
-      nextStory: "주변의 잠긴 문 세 개가 동시에 덜컥거리기 시작한다.",
-      outcomeKey: "intimidation_drops_key",
-      healthDelta: 0,
-      addItems: ["문양 열쇠"],
-      removeItems: [],
-      setFlags: { frightenedWitness: true }
-    }
-  ],
-  observe: [
-    {
-      result: "어느 쪽도 고르지 않고 관찰하자 벽의 그림자가 일정한 간격으로 끊긴다는 사실을 알아챘다. 손을 대자 숨겨진 틈이 열렸다.",
-      nextStory: "비밀 통로 안에는 최근까지 사용된 야영 흔적이 남아 있다.",
-      outcomeKey: "observation_finds_hidden_gap",
-      healthDelta: 0,
-      addItems: ["통로의 단서"],
-      removeItems: [],
-      setFlags: { foundHiddenGap: true }
-    },
-    {
-      result: "결정을 미루는 동안 천장의 균열이 더 크게 벌어졌다. 떨어진 돌조각에 어깨를 맞았지만 잔해 속에서 금속 조각을 발견했다.",
-      nextStory: "금속 조각과 꼭 맞을 듯한 홈이 닫힌 문 중앙에 보인다.",
-      outcomeKey: "delay_causes_collapse",
-      healthDelta: -1,
-      addItems: ["금속 조각"],
-      removeItems: [],
-      setFlags: { ceilingCollapsed: true }
-    },
-    {
-      result: "양쪽의 말을 끝까지 듣자 서로 다른 증언에서 같은 이름이 반복된다는 점이 드러났다. 두 사람은 그 이름을 말한 뒤 입을 다물었다.",
-      nextStory: "복도 끝 벽에 바로 그 이름이 피로 적혀 있다.",
-      outcomeKey: "mediation_reveals_shared_name",
-      healthDelta: 0,
-      addItems: [],
-      removeItems: [],
-      setFlags: { learnedForbiddenName: true }
-    }
-  ],
-  instinct: [
-    {
-      result: "눈을 감고 손이 닿는 레버를 당기자 바닥이 회전했다. 중심에서 작은 유리병 하나가 굴러 나왔다.",
-      nextStory: "유리병 속 액체가 심장 박동에 맞춰 다른 색으로 변한다.",
-      outcomeKey: "instinct_lever_reveals_vial",
-      healthDelta: 0,
-      addItems: ["색이 변하는 유리병"],
-      removeItems: [],
-      setFlags: { spunFloor: true }
-    },
-    {
-      result: "직감대로 옆 통로에 뛰어들자 보이지 않던 마력 실이 끊어졌다. 벽의 경계 룬이 붉게 타오르기 시작했다.",
-      nextStory: "붉은 룬 아래에서 벽에 새겨진 석상들이 하나씩 몸을 떼어 낸다.",
-      outcomeKey: "instinct_dash_triggers_ward",
-      healthDelta: -1,
-      addItems: [],
-      removeItems: [],
-      setFlags: { redWard: true }
-    },
-    {
-      result: "바닥의 돌을 직감대로 뒤집자 오래된 요정 식량이 나타났다. 한입 먹자 기운이 돌아오고 포장 안쪽의 룬 순서가 드러났다.",
-      nextStory: "앞의 석문 네 개에는 방금 본 룬이 서로 다른 순서로 새겨져 있다.",
-      outcomeKey: "instinct_stone_hides_ration",
-      healthDelta: 1,
-      addItems: ["석문의 룬 순서"],
-      removeItems: [],
-      setFlags: { ateOldRation: true }
-    }
-  ]
-};
+const localEncounters = [
+  {
+    eventId: "convenience_store_checkout",
+    eventType: "resource",
+    hiddenRule: "무인 계산대의 스캐너 빛을 통과한 생물만 점원 마네킹의 표적이 된다.",
+    scene: "철제 통로 끝은 불이 켜진 지하 편의점으로 이어진다. 계산대 뒤의 점원 마네킹은 고개를 숙인 채 있지만, 무인 계산대의 붉은 스캐너가 바닥을 좌우로 훑을 때마다 목이 조금씩 당신 쪽으로 돌아온다. 출입문에는 '결제되지 않은 생물은 나갈 수 없습니다'라는 안내가 붙어 있다.",
+    resolutions: [
+      {
+        choiceId: "breakthrough",
+        interpretedAction: "당신은 붉은 스캐너를 뛰어넘어 출입문을 어깨로 밀어붙였다.",
+        result: "발끝이 스캐너 빛에 걸리자 마네킹이 계산대를 넘어 달려들었다. 출입문은 열렸지만 플라스틱 손가락이 옆구리를 깊게 긁었다.",
+        outcomeKey: "scanner_marks_runner",
+        healthDelta: -1,
+        setFlags: { mannequinPursuit: "계산대 마네킹이 플레이어를 표적으로 인식했다" }
+      },
+      {
+        choiceId: "evade",
+        interpretedAction: "당신은 진열대 아래로 몸을 낮추고 스캐너 빛이 반대편을 향할 때 출입문까지 기어갔다.",
+        result: "스캐너는 당신을 지나쳤고 마네킹의 목도 멈췄다. 출입문은 잠금음 없이 조용히 열렸다.",
+        outcomeKey: "crawl_under_scanner",
+        healthDelta: 0,
+        setFlags: {}
+      },
+      {
+        choiceId: "analyze",
+        interpretedAction: "당신은 진열대의 생수병 하나를 스캐너 빛 안으로 굴려 반응을 확인했다.",
+        result: "스캐너는 생수병에 가격을 띄웠지만 마네킹은 움직이지 않았다. 빛이 생물의 움직임에만 반응한다는 사실이 드러났다.",
+        outcomeKey: "test_reveals_living_target",
+        healthDelta: 0,
+        setFlags: { scannerRuleKnown: "붉은 계산대 빛은 움직이는 생물을 표적으로 삼는다" }
+      },
+      {
+        choiceId: "instinct",
+        interpretedAction: "당신은 가장 밝게 깜빡이는 냉장고 문을 열고 그 안으로 몸을 밀어 넣었다.",
+        result: "냉장고 뒤판이 엘리베이터처럼 내려가며 편의점을 벗어났다. 급강하 충격에 무릎을 부딪혔지만 마네킹의 시야에서는 사라졌다.",
+        outcomeKey: "freezer_lift_drop",
+        healthDelta: -1,
+        setFlags: { descendedByFreezer: "편의점 냉장고 뒤의 승강 통로로 내려왔다" }
+      }
+    ]
+  },
+  {
+    eventId: "apartment_elevator_countdown",
+    eventType: "trap",
+    hiddenRule: "엘리베이터는 표시층이 아니라 CCTV 화면 속 사람이 없는 층에서만 안전하게 열린다.",
+    scene: "통로는 불 꺼진 아파트 복도와 연결되고, 양쪽 끝 엘리베이터가 동시에 도착음을 낸다. 층 표시기는 왼쪽이 44층, 오른쪽이 지하 9층을 가리키지만 벽의 CCTV 화면에는 왼쪽 문 앞에만 당신과 똑같이 생긴 사람이 서 있다. 천장 스피커가 10초 뒤 복도를 폐쇄한다고 알린다.",
+    resolutions: [
+      {
+        choiceId: "breakthrough",
+        interpretedAction: "당신은 더 가까운 왼쪽 엘리베이터로 달려가 닫히는 문 사이에 몸을 밀어 넣었다.",
+        result: "CCTV 속의 가짜가 안쪽에서 먼저 팔을 뻗었다. 문은 닫혔지만 손톱이 팔뚝을 찢은 뒤 거울 벽 속으로 사라졌다.",
+        outcomeKey: "double_waits_in_left_lift",
+        healthDelta: -1,
+        setFlags: { mirrorDouble: "CCTV와 거울을 오가는 가짜가 플레이어의 모습을 기억했다" }
+      },
+      {
+        choiceId: "evade",
+        interpretedAction: "당신은 두 엘리베이터를 포기하고 소화전함 안쪽의 빈 공간으로 몸을 숨겼다.",
+        result: "복도 조명이 꺼진 뒤 벽이 한 차례 접혔다. 소화전함 문을 다시 열자 같은 복도가 한 층 아래로 이어져 있었다.",
+        outcomeKey: "fire_box_survives_fold",
+        healthDelta: 0,
+        setFlags: { survivedCorridorFold: "벽 속 빈 공간은 복도 폐쇄를 피할 수 있다" }
+      },
+      {
+        choiceId: "analyze",
+        interpretedAction: "당신은 층 표시기 대신 CCTV 화면에서 두 문 앞의 차이를 확인했다.",
+        result: "오른쪽 화면에는 당신의 모습이 비치지 않았다. 오른쪽 문이 열리자 내부는 비어 있었고 폐쇄 직전 복도를 벗어났다.",
+        outcomeKey: "empty_camera_marks_safe_lift",
+        healthDelta: 0,
+        setFlags: { cameraAbsenceRule: "CCTV에 사람이 비치지 않는 문이 실제 출구다" }
+      },
+      {
+        choiceId: "instinct",
+        interpretedAction: "당신은 도착음이 더 불쾌하게 들린 왼쪽을 피해 오른쪽 엘리베이터에 올라탔다.",
+        result: "문이 닫히자 지하 9층 표시는 사라지고 미로의 심장 박동 같은 파형이 떠올랐다. 엘리베이터는 다치지 않은 채 아래로 움직이기 시작했다.",
+        outcomeKey: "instinct_chooses_empty_lift",
+        healthDelta: 0,
+        setFlags: { descendingTowardPulse: "엘리베이터가 미로의 박동이 강한 아래쪽으로 이동 중이다" }
+      }
+    ]
+  }
+];
 
 function cleanRequiredText(value, field, maxLength) {
-  if (typeof value !== "string" || !value.trim()) throw new Error(`Story outcome is missing ${field}.`);
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error(`Story encounter is missing ${field}.`);
+  }
   return value.trim().slice(0, maxLength);
-}
-
-function cleanStringArray(value) {
-  if (!Array.isArray(value)) return [];
-  return [...new Set(value.filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean))]
-    .slice(0, 8)
-    .map((item) => item.slice(0, 80));
 }
 
 function cleanFlags(value) {
@@ -537,8 +609,19 @@ function cleanFlags(value) {
         return key && ["string", "number", "boolean"].includes(typeof flagValue);
       })
       .slice(0, 16)
-      .map(([key, flagValue]) => [key.slice(0, 80), typeof flagValue === "string" ? flagValue.slice(0, 160) : flagValue])
+      .map(([key, flagValue]) => [
+        key.slice(0, 80),
+        typeof flagValue === "string" ? flagValue.slice(0, 160) : flagValue
+      ])
   );
+}
+
+function normalizeText(value) {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "")
+    .trim();
 }
 
 function toPositiveInteger(value, fallback) {
@@ -566,15 +649,17 @@ function clamp(value, min, max) {
 }
 
 module.exports = {
-  ARC_PHASES,
+  EVENT_TYPES,
   OPENAI_STORY_INSTRUCTIONS,
+  STORY_ENCOUNTER_SCHEMA,
   STORY_INSTRUCTIONS,
-  STORY_OUTCOME_SCHEMA,
   buildStoryRequest,
   compactHistory,
   createStoryService,
   parseJsonContent,
   parseOpenAIResponse,
-  storyFrameForTurn,
-  validateOutcome
+  recentEventTypes,
+  storyFrameForState,
+  validateEncounter,
+  validateResolution
 };

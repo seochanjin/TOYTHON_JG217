@@ -47,17 +47,12 @@ function newHome() {
     health: 0,
     maxHealth: 4,
     gameOver: false,
-    scene: "고대 판타지 미로는 당신의 선택을 기억한다. 보드를 콘솔처럼 쥐고, 어떤 방식으로 미로에 들어갈지 고른다.",
+    scene: "재난문자가 울린 뒤, 익숙한 도시가 사람을 사냥하는 미로로 접혔다. 보드를 콘솔처럼 쥐고, 미로 안에서 살아남을 방식을 고른다.",
     sceneTone: "relic",
     lastChoice: null,
     lastOutcome: null,
     log: ["생존 모드 또는 미로 심문실을 선택한다."],
-    traits: {
-      positive: 0,
-      negative: 0,
-      observe: 0,
-      instinct: 0
-    }
+    traits: Object.fromEntries(choices.map((choice) => [choice.id, 0]))
   };
 }
 
@@ -87,7 +82,7 @@ function newMbtiGame() {
     questionIds: firstSet.map((question) => question.id),
     reserveQuestionIds: reserveSet.map((question) => question.id),
     baseQuestionCount: 20,
-    maxQuestionCount: 25,
+    maxQuestionCount: 30,
     questionIndex: 0,
     scores: { E: 0, I: 0, S: 0, N: 0, T: 0, F: 0, J: 0, P: 0 },
     result: null,
@@ -96,7 +91,7 @@ function newMbtiGame() {
     lastChoice: null,
     lastOutcome: null,
     log: ["미로의 심문실이 열렸다. 정답은 없다. 당신이 무엇을 선택하는지만 남는다."],
-    traits: { positive: 0, negative: 0, observe: 0, instinct: 0 }
+    traits: Object.fromEntries(choices.map((choice) => [choice.id, 0]))
   };
 }
 
@@ -134,6 +129,7 @@ async function applySurvivalChoice(choiceId, source = "web") {
     success: !damaged,
     healed,
     damaged,
+    action: engineState.lastAction || "",
     result: engineState.lastResult || "",
     healthDelta
   });
@@ -195,7 +191,7 @@ function currentChoices() {
   if (state.mode === "home") {
     return [
       { id: "survival", label: "생존 모드", tone: "체력이 다하기 전까지 오래 버틴다" },
-      { id: "mbti", label: "미로 심문실", tone: "20개의 장면으로 성향을 해석한다" }
+      { id: "mbti", label: "미로 심문실", tone: "장면 속 선택으로 성향을 해석한다" }
     ];
   }
   if (state.mode !== "mbti") return choices;
@@ -314,7 +310,8 @@ function json(res, status, body) {
 }
 
 function serveStatic(req, res) {
-  const urlPath = req.url === "/" ? "/index.html" : req.url;
+  const requestUrl = new URL(req.url, `http://${req.headers.host || HOST}`);
+  const urlPath = requestUrl.pathname === "/" ? "/index.html" : requestUrl.pathname;
   const filePath = path.join(__dirname, "web", path.normalize(urlPath).replace(/^(\.\.[/\\])+/, ""));
   if (!filePath.startsWith(path.join(__dirname, "web"))) {
     res.writeHead(403);
@@ -336,7 +333,10 @@ function serveStatic(req, res) {
       ".js": "application/javascript; charset=utf-8"
     }[ext] || "application/octet-stream";
 
-    res.writeHead(200, { "content-type": type });
+    res.writeHead(200, {
+      "content-type": type,
+      "cache-control": "no-store"
+    });
     res.end(data);
   });
 }
@@ -423,6 +423,7 @@ function startBleBridge() {
   const BUTTON_UUID = "7a4a00022d2d4d5a9c7a217000000001";
   const HEALTH_UUID = "7a4a00032d2d4d5a9c7a217000000001";
   const EFFECT_UUID = "7a4a00042d2d4d5a9c7a217000000001";
+  const buttonBitsByScreenOrder = [8, 4, 2, 1];
   const boardName = "TOYTHON-NU40";
   let status = "waiting for Bluetooth";
   let healthChar = null;
@@ -475,10 +476,13 @@ function startBleBridge() {
           const mask = data[0] || 0;
           const pressed = mask & ~lastMask;
           lastMask = mask;
-          const index = [1, 2, 4, 8].findIndex((bit) => pressed & bit);
-          const activeChoices = currentChoices();
-          if (index >= 0 && activeChoices[index]) {
-            enqueueInput(() => applyChoice(activeChoices[index].id, "board")).catch((err) => {
+          const index = buttonBitsByScreenOrder.findIndex((bit) => pressed & bit);
+          if (index >= 0) {
+            enqueueInput(() => {
+              const activeChoices = currentChoices();
+              if (!activeChoices[index]) return state;
+              return applyChoice(activeChoices[index].id, "board");
+            }).catch((err) => {
               console.error(`[ble] input failed: ${err.message}`);
             });
           }

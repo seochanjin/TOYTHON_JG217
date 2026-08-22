@@ -32,6 +32,20 @@ async function loadState() {
   }
 }
 
+async function loadEntryScreen() {
+  try {
+    lastTurn = -1;
+    lastScene = "";
+    render(await requestJson("/api/mode", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode: "home" })
+    }));
+  } catch (err) {
+    resultLineEl.textContent = err.message;
+  }
+}
+
 async function sendChoice(choice) {
   if (isSending) return;
   isSending = true;
@@ -89,7 +103,7 @@ function render(payload) {
     ? "TOYTHON"
     : state.mode === "mbti"
       ? "미로 심문실"
-      : "미로 판정 기록";
+      : "도시 미로 생존 기록";
   survivalModeButton.classList.toggle("active", state.mode === "survival");
   mbtiModeButton.classList.toggle("active", state.mode === "mbti");
   chapterEl.textContent = chapterText(state);
@@ -143,17 +157,17 @@ function resultText(state) {
       ? state.lastOutcome?.result || formatResult(state.log[0] || "")
       : "각 장면에는 정답이 없다. 당신이 어떤 선택을 남기는지만 기록된다.";
   }
-  return state.turn > 0
-    ? state.lastOutcome?.result || formatResult(state.log[0] || "")
-    : "아직 이전 선택이 없다. 첫 사건의 성격을 판정한다.";
+  if (state.turn <= 0) return "미로는 이미 네 대응의 결과를 정했다. 첫 사건에서 살아남을 방식을 고른다.";
+
+  const action = state.lastOutcome?.action?.trim() || "";
+  const result = state.lastOutcome?.result?.trim() || "";
+  return [action, result].filter(Boolean).join("\n\n") || formatResult(state.log[0] || "");
 }
 
 function chapterText(state) {
   if (state.mode === "home") return "ENTRY";
   if (state.mode === "mbti") {
-    const total = state.questionIds?.length || 20;
-    const current = state.gameOver ? total : Math.min(state.questionIndex + 1, total);
-    return `QUESTION ${current} / ${total}`;
+    return state.gameOver ? "RESULT" : "INTERROGATION";
   }
   return `TURN ${state.turn}`;
 }
@@ -292,5 +306,5 @@ function typeResult(text, onDone) {
 resetButton.addEventListener("click", resetGame);
 survivalModeButton.addEventListener("click", () => setMode("survival"));
 mbtiModeButton.addEventListener("click", () => setMode("mbti"));
-loadState();
+loadEntryScreen();
 setInterval(loadState, 600);
