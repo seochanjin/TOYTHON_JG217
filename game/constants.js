@@ -1,11 +1,11 @@
 const choices = Object.freeze([
-  Object.freeze({ id: "positive", label: "긍정", tone: "상황을 받아들이고 앞으로 나아간다" }),
-  Object.freeze({ id: "negative", label: "부정", tone: "거부하거나 위험을 먼저 경계한다" }),
-  Object.freeze({ id: "neutral", label: "중도", tone: "어느 한쪽도 택하지 않고 지켜본다" }),
-  Object.freeze({ id: "random", label: "랜덤", tone: "예측할 수 없는 행동을 운에 맡긴다" })
+  Object.freeze({ id: "positive", label: "긍정", tone: "상황을 받아들이고 대상에 접근하거나 협력한다" }),
+  Object.freeze({ id: "negative", label: "부정", tone: "상황을 거부하고 대상과 거리를 두거나 맞선다" }),
+  Object.freeze({ id: "observe", label: "관찰", tone: "즉시 개입하지 않고 단서와 변화를 살핀다" }),
+  Object.freeze({ id: "instinct", label: "직감", tone: "충분한 정보 없이 감각을 믿고 행동한다" })
 ]);
 
 const openingStory =
-  "트럭에 치인 뒤 눈을 뜨자 낡은 미로 입구였다. 안쪽에서는 정체를 알 수 없는 발소리가 가까워지고 있다.";
+  "정신을 차리자 별빛조차 닿지 않는 고대 판타지 미로 한가운데였다. 뒤의 소환진은 꺼졌고, 앞쪽의 두 석문 사이에서 갑옷 끌리는 소리가 가까워진다.";
 
 module.exports = { choices, openingStory };

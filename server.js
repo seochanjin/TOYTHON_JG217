@@ -47,7 +47,7 @@ function newHome() {
     health: 0,
     maxHealth: 4,
     gameOver: false,
-    scene: "미로는 당신의 선택을 기억한다. 보드를 콘솔처럼 쥐고, 어떤 방식으로 미로에 들어갈지 고른다.",
+    scene: "고대 판타지 미로는 당신의 선택을 기억한다. 보드를 콘솔처럼 쥐고, 어떤 방식으로 미로에 들어갈지 고른다.",
     sceneTone: "relic",
     lastChoice: null,
     lastOutcome: null,
@@ -55,8 +55,8 @@ function newHome() {
     traits: {
       positive: 0,
       negative: 0,
-      neutral: 0,
-      random: 0
+      observe: 0,
+      instinct: 0
     }
   };
 }
@@ -96,7 +96,7 @@ function newMbtiGame() {
     lastChoice: null,
     lastOutcome: null,
     log: ["미로의 심문실이 열렸다. 정답은 없다. 당신이 무엇을 선택하는지만 남는다."],
-    traits: { positive: 0, negative: 0, neutral: 0, random: 0 }
+    traits: { positive: 0, negative: 0, observe: 0, instinct: 0 }
   };
 }
 

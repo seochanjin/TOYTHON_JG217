@@ -13,6 +13,7 @@ let lastTurn = -1;
 let lastScene = "";
 let typeTimer = null;
 let resultTimer = null;
+const TYPE_INTERVAL_MS = 12;
 
 async function requestJson(url, options) {
   const res = await fetch(url, options);
@@ -270,7 +271,7 @@ function typeScene(text, onDone) {
       typeTimer = null;
       if (onDone) onDone();
     }
-  }, 22);
+  }, TYPE_INTERVAL_MS);
 }
 
 function typeResult(text, onDone) {
@@ -285,7 +286,7 @@ function typeResult(text, onDone) {
       resultTimer = null;
       if (onDone) onDone();
     }
-  }, 22);
+  }, TYPE_INTERVAL_MS);
 }
 
 resetButton.addEventListener("click", resetGame);

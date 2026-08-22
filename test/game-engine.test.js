@@ -37,14 +37,14 @@ function sequenceGenerator(sequence) {
   };
 }
 
-test("선택지는 긍정, 부정, 중도, 랜덤으로 고정된다", () => {
+test("선택지는 긍정, 부정, 관찰, 직감으로 고정된다", () => {
   assert.deepEqual(
     choices.map(({ id, label }) => ({ id, label })),
     [
       { id: "positive", label: "긍정" },
       { id: "negative", label: "부정" },
-      { id: "neutral", label: "중도" },
-      { id: "random", label: "랜덤" }
+      { id: "observe", label: "관찰" },
+      { id: "instinct", label: "직감" }
     ]
   );
 });
@@ -52,10 +52,10 @@ test("선택지는 긍정, 부정, 중도, 랜덤으로 고정된다", () => {
 test("API 결과를 상태와 전체 턴 이력에 적용한다", async () => {
   const generator = sequenceGenerator([
     outcome({
-      result: "다가가 보니 시체였고 그 아래에서 무전기를 발견했다.",
-      nextStory: "무전기 너머의 목소리가 현재 위치를 묻는다.",
-      outcomeKey: "corpse_hides_radio",
-      addItems: ["무전기"],
+      result: "다가가 보니 쓰러진 모험가였고 그 아래에서 메아리 룬을 발견했다.",
+      nextStory: "메아리 룬이 방금 지나온 석문 너머를 가리킨다.",
+      outcomeKey: "corpse_hides_echo_rune",
+      addItems: ["메아리 룬"],
       setFlags: { foundCorpse: true }
     })
   ]);
@@ -64,15 +64,15 @@ test("API 결과를 상태와 전체 턴 이력에 적용한다", async () => {
   const state = await engine.applyChoice("positive", "web");
 
   assert.equal(state.turn, 1);
-  assert.equal(state.scene, "무전기 너머의 목소리가 현재 위치를 묻는다.");
-  assert.deepEqual(state.items, ["무전기"]);
+  assert.equal(state.scene, "메아리 룬이 방금 지나온 석문 너머를 가리킨다.");
+  assert.deepEqual(state.items, ["메아리 룬"]);
   assert.equal(state.flags.foundCorpse, true);
   assert.equal(state.traits.positive, 1);
   assert.equal(state.history.length, 1);
   assert.equal(state.history[0].story, openingStory);
   assert.deepEqual(
     state.history[0].availableChoices.map((choice) => choice.label),
-    ["긍정", "부정", "중도", "랜덤"]
+    ["긍정", "부정", "관찰", "직감"]
   );
   assert.equal(state.history[0].selectedChoice.label, "긍정");
   assert.equal(generator.calls[0].history.length, 0);
@@ -91,12 +91,12 @@ test("두 번째 턴 API 요청에는 첫 턴부터의 전체 이력이 들어�
   ]);
   const engine = createGameEngine({ storyGenerator: generator });
 
-  await engine.applyChoice("neutral");
+  await engine.applyChoice("observe");
   await engine.applyChoice("negative");
 
   assert.equal(generator.calls[1].history.length, 1);
   assert.equal(generator.calls[1].history[0].turn, 1);
-  assert.equal(generator.calls[1].history[0].selectedChoice.label, "중도");
+  assert.equal(generator.calls[1].history[0].selectedChoice.label, "관찰");
   assert.equal(generator.calls[1].state.turn, 1);
 });
 
@@ -136,7 +136,7 @@ test("체력이 0이 되면 종료되고 추가 선택은 처리하지 않는다
   ]);
   const engine = createGameEngine({ storyGenerator: generator });
 
-  await engine.applyChoice("random");
+  await engine.applyChoice("instinct");
   const ended = await engine.applyChoice("negative");
 
   assert.equal(ended.health, 0);
@@ -150,7 +150,7 @@ test("스토리 생성이 실패하면 턴과 상태를 변경하지 않는다",
   const generator = sequenceGenerator([new Error("API unavailable")]);
   const engine = createGameEngine({ storyGenerator: generator, maxGenerationAttempts: 1 });
 
-  await assert.rejects(() => engine.applyChoice("neutral"), { code: "STORY_GENERATION_FAILED" });
+  await assert.rejects(() => engine.applyChoice("observe"), { code: "STORY_GENERATION_FAILED" });
   const state = engine.getState();
   assert.equal(state.turn, 0);
   assert.equal(state.health, 4);
@@ -213,11 +213,14 @@ test("direct API 요청은 전체 스토리 계약을 전송하고 결과를 검
   assert.equal(generated.outcomeKey, "found_new_trace");
   assert.equal(sentBody.currentStory, openingStory);
   assert.equal(sentBody.selectedChoice.label, "긍정");
-  assert.deepEqual(sentBody.fixedChoices.map((choice) => choice.label), ["긍정", "부정", "중도", "랜덤"]);
+  assert.deepEqual(sentBody.fixedChoices.map((choice) => choice.label), ["긍정", "부정", "관찰", "직감"]);
   assert.match(sentBody.instruction, /전체 이력/);
+  assert.match(sentBody.instruction, /고대 판타지 미로/);
+  assert.match(sentBody.instruction, /특정 문·경로·물건/);
+  assert.equal(sentBody.storyFrame.arcPhase, "발단");
 });
 
-test("OpenAI Responses API는 Luna 스탠다드와 엄격한 출력 스키마를 사용한다", async () => {
+test("OpenAI Responses API는 Luna 스탠다드의 저지연 설정과 엄격한 출력 스키마를 사용한다", async () => {
   let sentHeaders;
   let sentBody;
   const service = createStoryService({
@@ -226,7 +229,8 @@ test("OpenAI Responses API는 Luna 스탠다드와 엄격한 출력 스키마를
     apiModel: "gpt-5.6-luna",
     apiStyle: "openai-responses",
     serviceTier: "default",
-    reasoningEffort: "medium",
+    reasoningEffort: "low",
+    textVerbosity: "low",
     fetchImpl: async (_url, options) => {
       sentHeaders = options.headers;
       sentBody = JSON.parse(options.body);
@@ -270,7 +274,8 @@ test("OpenAI Responses API는 Luna 스탠다드와 엄격한 출력 스키마를
   assert.equal(sentHeaders.authorization, "Bearer test-key");
   assert.equal(sentBody.model, "gpt-5.6-luna");
   assert.equal(sentBody.service_tier, "default");
-  assert.deepEqual(sentBody.reasoning, { effort: "medium" });
+  assert.deepEqual(sentBody.reasoning, { effort: "low" });
+  assert.equal(sentBody.text.verbosity, "low");
   assert.equal(sentBody.text.format.type, "json_schema");
   assert.equal(sentBody.text.format.strict, true);
   assert.deepEqual(sentBody.text.format.schema, STORY_OUTCOME_SCHEMA);
@@ -315,16 +320,34 @@ test("입력 작업 큐는 동시에 들어온 턴을 순서대로 처리한다"
   assert.deepEqual(order, ["first-start", "first-end", "second"]);
 });
 
-test("buildStoryRequest에는 모델을 제외해도 계약 필드가 유지된다", () => {
+test("buildStoryRequest는 전체 이력을 간결하게 유지하고 사건 단계를 지정한다", () => {
   const request = buildStoryRequest({
     currentStory: "상황",
-    selectedChoice: { id: "random", label: "랜덤" },
-    state: {},
-    history: [],
+    selectedChoice: { id: "instinct", label: "직감" },
+    state: { turn: 3 },
+    history: [
+      {
+        turn: 1,
+        story: "석문 앞에 도착했다.",
+        availableChoices: choices,
+        selectedChoice: { id: "observe", label: "관찰" },
+        result: "룬을 발견했다.",
+        nextStory: "룬이 빛난다.",
+        outcomeKey: "found_rune",
+        effects: { healthDelta: 0, addItems: ["룬 조각"], removeItems: [], setFlags: {} },
+        healthAfter: 4,
+        source: "web"
+      }
+    ],
     previousResults: [],
     variationNonce: "x",
     attempt: 1
   });
   assert.equal(request.currentStory, "상황");
   assert.equal(request.fixedChoices.length, 4);
+  assert.equal(request.storyFrame.arcPhase, "회수");
+  assert.equal(request.history.length, 1);
+  assert.equal(request.history[0].selectedChoice.label, "관찰");
+  assert.equal(Object.hasOwn(request.history[0], "availableChoices"), false);
+  assert.equal(Object.hasOwn(request.history[0], "source"), false);
 });
