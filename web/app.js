@@ -56,8 +56,9 @@ function render(payload) {
     sceneTextEl.textContent = state.scene;
   }
 
-  const result = state.log[0] || "";
-  resultLineEl.textContent = state.turn > 0 ? result : "아직 이전 선택이 없다. 첫 사건의 성격을 판정한다.";
+  resultLineEl.textContent = state.turn > 0
+    ? formatResult(state.log[0] || "")
+    : "아직 이전 선택이 없다. 첫 사건의 성격을 판정한다.";
 
   controlsEl.replaceChildren();
   choices.forEach((choice, index) => {
@@ -70,6 +71,10 @@ function render(payload) {
   });
 
   renderSummary(state, choices);
+}
+
+function formatResult(logLine) {
+  return logLine.replace(/^\d+턴:\s*.+?\s*-\s*/, "");
 }
 
 function renderSummary(state, choices) {
