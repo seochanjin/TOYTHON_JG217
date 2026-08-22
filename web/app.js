@@ -1,12 +1,10 @@
 const turnEl = document.querySelector("#turn");
 const chapterEl = document.querySelector("#chapter");
-const healthEl = document.querySelector("#health");
 const sceneTextEl = document.querySelector("#sceneText");
 const resultLineEl = document.querySelector("#resultLine");
 const controlsEl = document.querySelector("#controls");
 const logEl = document.querySelector("#log");
-const traitsEl = document.querySelector("#traits");
-const bleStatusEl = document.querySelector("#bleStatus");
+const summaryEl = document.querySelector("#summary");
 const resetButton = document.querySelector("#resetButton");
 
 let knownChoices = [];
@@ -48,7 +46,7 @@ async function resetGame() {
 }
 
 function render(payload) {
-  const { state, choices, ble } = payload;
+  const { state, choices } = payload;
   const shouldAnimate = state.turn !== lastTurn || state.scene !== lastScene;
   lastTurn = state.turn;
   lastScene = state.scene;
@@ -63,16 +61,6 @@ function render(payload) {
 
   const result = state.log[0] || "";
   resultLineEl.textContent = state.turn > 0 ? result : "텍스트를 읽고 이 사건의 성격을 판정한다.";
-  bleStatusEl.textContent = ble.enabled ? `보드 연결: ${ble.status}` : "보드 연결: 웹 버튼 테스트 모드";
-
-  healthEl.replaceChildren();
-  for (let i = 0; i < state.maxHealth; i += 1) {
-    const bar = document.createElement("div");
-    bar.className = "healthBar";
-    if (i < state.health) bar.classList.add("active");
-    if (state.health <= 1) bar.classList.add("low");
-    healthEl.append(bar);
-  }
 
   controlsEl.replaceChildren();
   choices.forEach((choice, index) => {
@@ -84,13 +72,7 @@ function render(payload) {
     controlsEl.append(button);
   });
 
-  traitsEl.replaceChildren();
-  choices.forEach((choice) => {
-    const item = document.createElement("div");
-    item.className = "trait";
-    item.innerHTML = `${choice.label}<strong>${state.traits[choice.id]}</strong>`;
-    traitsEl.append(item);
-  });
+  renderSummary(state, choices);
 
   logEl.replaceChildren();
   state.log.forEach((line) => {
@@ -98,6 +80,26 @@ function render(payload) {
     p.textContent = line;
     logEl.append(p);
   });
+}
+
+function renderSummary(state, choices) {
+  summaryEl.replaceChildren();
+  summaryEl.classList.toggle("visible", state.gameOver);
+  if (!state.gameOver) return;
+
+  const title = document.createElement("h2");
+  title.textContent = `${state.turn}턴 생존`;
+  summaryEl.append(title);
+
+  const grid = document.createElement("div");
+  grid.className = "summaryGrid";
+  choices.forEach((choice) => {
+    const item = document.createElement("div");
+    item.className = "summaryItem";
+    item.innerHTML = `<span>${choice.label}</span><strong>${state.traits[choice.id]}</strong>`;
+    grid.append(item);
+  });
+  summaryEl.append(grid);
 }
 
 function typeScene(text) {
