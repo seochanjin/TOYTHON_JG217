@@ -6,10 +6,10 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
 
 const choices = [
-  { id: "positive", label: "긍정", tone: "앞으로 밀고 나간다" },
-  { id: "negative", label: "부정", tone: "위험을 먼저 의심한다" },
-  { id: "ambiguous", label: "유보", tone: "정보를 더 모은다" },
-  { id: "unknown", label: "직감", tone: "설명하기 어려운 감각을 따른다" }
+  { id: "positive", label: "호의", tone: "이 흐름은 나에게 유리하다" },
+  { id: "negative", label: "위협", tone: "피해를 줄 가능성이 높다" },
+  { id: "ambiguous", label: "함정", tone: "겉보기와 다른 반전이 있다" },
+  { id: "unknown", label: "미지", tone: "판단할 수 없는 변수다" }
 ];
 
 const scenes = [
@@ -44,7 +44,7 @@ function newGame() {
     gameOver: false,
     scene: scenes[0],
     lastChoice: null,
-    log: ["트럭에 치인 뒤, 당신은 미로 앞에서 깨어났다."],
+    log: ["트럭에 치인 뒤, 당신은 미로 앞에서 깨어났다. 이곳에서는 행동보다 판정이 먼저다."],
     traits: {
       positive: 0,
       negative: 0,
