@@ -20,6 +20,21 @@ body {
   margin: 0;
 }
 
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 520ms ease;
+  z-index: 20;
+}
+
+body.outcome-heal::after {
+  opacity: 0.3;
+  background: radial-gradient(circle at 50% 42%, rgba(89, 220, 125, 0.56), rgba(89, 220, 125, 0.08) 44%, transparent 74%);
+}
+
 body {
   background:
     radial-gradient(circle at 50% -20%, rgba(216, 180, 95, 0.2), transparent 34%),

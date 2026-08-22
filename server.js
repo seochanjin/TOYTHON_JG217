@@ -72,10 +72,14 @@ function applyChoice(choiceId, source = "web") {
   const successChance = choice.id === target.id ? 0.72 : 0.38;
   const success = Math.random() < successChance;
   const eventText = sample(success ? goodEvents : badEvents);
-  state.lastOutcome = { success, result: eventText };
 
+  const previousHealth = state.health;
   if (!success) state.health = Math.max(0, state.health - 1);
   if (success && Math.random() < 0.18) state.health = Math.min(state.maxHealth, state.health + 1);
+  const healed = state.health > previousHealth;
+  const damaged = state.health < previousHealth;
+  const addedHealthIndex = healed ? state.maxHealth - state.health : null;
+  state.lastOutcome = { success, healed, damaged, result: eventText };
 
   const nextScene = sample(scenes);
   state.scene = nextScene;
@@ -93,7 +97,8 @@ function applyChoice(choiceId, source = "web") {
   }
 
   writeBoardHealth();
-  if (success) writeBoardEffect(1);
+  if (damaged) writeBoardEffect(2);
+  if (healed) writeBoardEffect(16 + addedHealthIndex);
   return state;
 }
 

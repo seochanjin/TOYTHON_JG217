@@ -55,6 +55,7 @@ function render(payload) {
   if (shouldAnimate) {
     typeScene(state.scene);
     typeResult(resultText(state));
+    playHealEffect(state);
   } else if (!typeTimer) {
     sceneTextEl.textContent = state.scene;
     if (!resultTimer) resultLineEl.textContent = resultText(state);
@@ -81,6 +82,15 @@ function resultText(state) {
 
 function formatResult(logLine) {
   return logLine.replace(/^\d+턴:\s*.+?\s*-\s*/, "");
+}
+
+function playHealEffect(state) {
+  if (state.turn <= 0 || !state.lastOutcome?.healed) return;
+  document.body.classList.remove("outcome-heal");
+  window.requestAnimationFrame(() => {
+    document.body.classList.add("outcome-heal");
+    window.setTimeout(() => document.body.classList.remove("outcome-heal"), 520);
+  });
 }
 
 function renderSummary(state, choices) {
